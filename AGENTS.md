@@ -17,7 +17,7 @@ The project is a browser extension for shadertoy.com with Chrome and Firefox bui
 - `tests/fixtures/`: local mock harnesses (`shadertoy-harness.html`, `shadertoy-profile-harness.html`)
 - `manifests/manifest-chrome.json`: Chrome manifest template
 - `manifests/manifest-firefox.json`: Firefox manifest template
-- `manifests/version.txt`: single source of truth for release version
+- `package.json`: single source of truth for release version (`version` field) and npm scripts
 - `CHANGELOG.md`: major changes history
 - `.githooks/`: repository git hooks (e.g. `pre-push` running lint and tests)
 
@@ -26,7 +26,7 @@ The project is a browser extension for shadertoy.com with Chrome and Firefox bui
 - CI/CD release workflow: `.github/workflows/main.yml` (runs on `runs-on: self-hosted`)
 - CI regression test workflow: `.github/workflows/test.yml` (parallel `lint` and `test` jobs with Playwright report artifacts)
 - Packaging copies `app/*` and injects manifest templates per browser.
-- Version is read from `manifests/version.txt` and written into packaged manifest files.
+- Version is read from `package.json` and written into packaged manifest files.
 - Firefox package also injects `browser_specific_settings.gecko.id` from secrets.
 - `app/manifest.json` is generated for local packaging and is ignored by git.
 
@@ -68,7 +68,7 @@ After code changes, validate at least the impacted area:
    - load temporary add-on from `app/manifest.json` or packaged output,
    - re-check the same behavior and popup.
 5. If release-related files changed, verify:
-   - `manifests/version.txt` value,
+   - `package.json` `version` value,
    - matching `CHANGELOG.md` top entry.
 
 ## Common Pitfalls

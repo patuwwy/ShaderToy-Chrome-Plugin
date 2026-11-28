@@ -4,7 +4,6 @@
     "description": "Browser extension for shadertoy.com with Chrome and Firefox builds",
     "scripts": {
         "test": "playwright test --project=chromium",
-        "test:regression": "playwright test tests/timebar.spec.js tests/loop.spec.js tests/monaco.spec.js",
         "test:canary": "playwright test --project=canary",
         "lint": "npx eslint \"app/*.js\"",
         "release": "node scripts/release.js"

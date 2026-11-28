@@ -3,7 +3,11 @@
 
 $ErrorActionPreference = 'Stop'
 
-$VERSION = (Get-Content ./manifests/version.txt -Raw).Trim()
+$VERSION = (Get-Content ./package.json -Raw | ConvertFrom-Json).version.Trim()
+if (-not $VERSION) {
+    Write-Error 'Version field is missing or empty in package.json! Build aborted.'
+    exit 1
+}
 Write-Host "Building version: $VERSION"
 
 # Lint source files
@@ -16,7 +20,7 @@ if ($LASTEXITCODE -ne 0) {
 
 # Run regression tests
 Write-Host "Running regression test suite..."
-npx playwright test tests/timebar.spec.js tests/loop.spec.js tests/monaco.spec.js
+npx playwright test --project=chromium
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Regression tests failed! Build aborted."
     exit 1

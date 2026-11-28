@@ -46,6 +46,8 @@ jobs:
   build:
     runs-on: self-hosted
     needs: [lint, test]
+    outputs:
+      version: ${{ steps.version.outputs.value }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -54,17 +56,27 @@ jobs:
         run: |
           rm -rf output
 
+      - name: Read version from package.json
+        id: version
+        run: |
+          VERSION=$(jq -r '.version' ./package.json)
+          if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
+            echo "Failed to read version from package.json" >&2
+            exit 1
+          fi
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
+
       - name: Prepare output directory
         run: |
           mkdir -p output
           mkdir -p output/chrome
           mkdir -p output/firefox
-          VERSION=$(awk '{printf "%s", $0}' ./manifests/version.txt)
-          echo $VERSION
 
       - name: Zip the Chrome extension
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
         run: |
-          VERSION=$(awk '{printf "%s", $0}' ./manifests/version.txt)
           cp ./app/* ./output/chrome -r
           cp ./manifests/manifest-chrome.json ./output/chrome/manifest.json
           jq --arg version "$VERSION" '.version = $version' ./output/chrome/manifest.json > ./output/chrome/manifest.json.tmp && mv ./output/chrome/manifest.json.tmp ./output/chrome/manifest.json
@@ -74,9 +86,9 @@ jobs:
 
       - name: Zip the Firefox extension
         env:
+          VERSION: ${{ steps.version.outputs.value }}
           FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXT_ID }}
         run: |
-          VERSION=$(awk '{printf "%s", $0}' ./manifests/version.txt)
           cp ./app/* ./output/firefox -r
           cp ./manifests/manifest-firefox.json ./output/firefox/manifest.json
           jq --arg id "$FIREFOX_EXTENSION_ID" '.browser_specific_settings.gecko.id = $id' ./output/firefox/manifest.json > ./output/firefox/manifest.json.tmp && mv ./output/firefox/manifest.json.tmp ./output/firefox/manifest.json
@@ -101,9 +113,10 @@ jobs:
           name: output
 
       - name: Publish Release on GitHub
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          VERSION=$(awk '{printf "%s", $0}' ./manifests/version.txt)
-          gh release create $VERSION ./output/ShaderToy-Chrome-Plugin-$VERSION.zip ./output/ShaderToy-Firefox-Plugin-$VERSION.zip --title "$VERSION" --notes "Release of version $VERSION"
+          gh release create "$VERSION" "./output/ShaderToy-Chrome-Plugin-$VERSION.zip" "./output/ShaderToy-Firefox-Plugin-$VERSION.zip" --title "$VERSION" --notes "Release of version $VERSION"
 
   publish-firefox:
     runs-on: self-hosted
@@ -134,11 +147,11 @@ jobs:
       - name: Upload & Publish Extension to Firefox Add-on Store
         timeout-minutes: 20
         env:
+          VERSION: ${{ needs.build.outputs.version }}
           FIREFOX_EXTENSION_ID: shadertoy-unofficial-plugin
           FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
           FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
         run: |
-          VERSION=$(awk '{printf "%s", $0}' ./manifests/version.txt)
           success=0
           for attempt in 1 2 3; do
             echo "Firefox publish attempt $attempt/3"
@@ -184,13 +197,13 @@ jobs:
       - name: Upload & Publish Extension to Chrome Store
         timeout-minutes: 10
         env:
+          VERSION: ${{ needs.build.outputs.version }}
           CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
           CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
           CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
           CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
           CHROME_PUBLISH_TARGET: default
         run: |
-          VERSION=$(awk '{printf "%s", $0}' ./manifests/version.txt)
           npx publish-extension \
             --chrome-zip ./output/ShaderToy-Chrome-Plugin-$VERSION.zip
 
@@ -223,10 +236,10 @@ jobs:
       - name: Upload & Publish Extension to Microsoft Edge Add-ons
         timeout-minutes: 10
         env:
+          VERSION: ${{ needs.build.outputs.version }}
           EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
           EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
         run: |
-          VERSION=$(awk '{printf "%s", $0}' ./manifests/version.txt)
           npx publish-extension \
             --edge-zip ./output/ShaderToy-Chrome-Plugin-$VERSION.zip

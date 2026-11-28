@@ -15,7 +15,7 @@ ifeq ($(IS_WINDOWS),1)
     CP := powershell -Command "Copy-Item -Recurse -Force"
     MKDIR := powershell -Command "New-Item -ItemType Directory -Force"
     ZIP := powershell -Command "Compress-Archive -Force"
-    READ_VERSION := powershell -Command "(Get-Content manifests/version.txt -Raw).Trim()"
+    READ_VERSION := powershell -Command "(Get-Content package.json -Raw | ConvertFrom-Json).version.Trim()"
     JQ_CHROME := powershell -Command "(Get-Content output/chrome/manifest.json -Raw | ConvertFrom-Json | %{ $_.version = '$(VERSION)'; $_ } | ConvertTo-Json -Depth 10) | Set-Content output/chrome/manifest.json"
     JQ_FIREFOX := powershell -Command "(Get-Content output/firefox/manifest.json -Raw | ConvertFrom-Json | %{ $_.browser_specific_settings.gecko.id = '$(FIREFOX_EXTENSION_ID)'; $_.version = '$(VERSION)'; $_ } | ConvertTo-Json -Depth 10) | Set-Content output/firefox/manifest.json"
 else
@@ -24,7 +24,7 @@ else
     CP := cp -r
     MKDIR := mkdir -p
     ZIP := zip -r
-    READ_VERSION := cat manifests/version.txt
+    READ_VERSION := jq -r .version package.json
     JQ_CHROME := jq --arg v "$(VERSION)" '.version = $$v' output/chrome/manifest.json > output/chrome/manifest.tmp && mv output/chrome/manifest.tmp output/chrome/manifest.json
     JQ_FIREFOX := jq --arg v "$(VERSION)" --arg id "$(FIREFOX_EXTENSION_ID)" '.version = $$v | .browser_specific_settings.gecko.id = $$id' output/firefox/manifest.json > output/firefox/manifest.tmp && mv output/firefox/manifest.tmp output/firefox/manifest.json
 endif

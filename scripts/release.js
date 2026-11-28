@@ -17,15 +17,20 @@ function main() {
     console.log('🚀 Starting Safe Release Process');
 
     const rootDir = path.resolve(__dirname, '..');
-    const versionPath = path.join(rootDir, 'manifests', 'version.txt');
+    const packagePath = path.join(rootDir, 'package.json');
     const changelogPath = path.join(rootDir, 'CHANGELOG.md');
 
-    if (!fs.existsSync(versionPath)) {
-        console.error('❌ manifests/version.txt not found!');
+    if (!fs.existsSync(packagePath)) {
+        console.error('❌ package.json not found!');
         process.exit(1);
     }
 
-    const version = fs.readFileSync(versionPath, 'utf8').trim();
+    const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+    const version = (pkg.version || '').trim();
+    if (!version) {
+        console.error('❌ "version" field is missing or empty in package.json!');
+        process.exit(1);
+    }
     console.log(`📌 Target Release Version: ${version}`);
 
     // Check CHANGELOG.md
@@ -49,15 +54,15 @@ function main() {
         const existingTags = execSync('git tag -l', { encoding: 'utf8' }).split('\n').map(t => t.trim());
         if (existingTags.includes(version)) {
             console.error(`❌ Git tag "${version}" already exists!`);
-            console.error('Please bump the version in manifests/version.txt first.');
+            console.error('Please bump the version in package.json first.');
             process.exit(1);
         }
     } catch (ignore) {}
 
     // Step 4: Commit, Tag, and Push
     console.log('\n✅ All tests and checks passed!');
-    run(`git add manifests/version.txt CHANGELOG.md package.json`, 'Staging release files');
-    
+    run('git add CHANGELOG.md package.json', 'Staging release files');
+
     // Commit if there are staged changes
     try {
         execSync(`git commit -m "Release ${version}"`, { stdio: 'inherit' });
