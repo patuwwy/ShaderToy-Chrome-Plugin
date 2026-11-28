@@ -70,6 +70,8 @@ Download the latest release zip package from the [Releases](https://github.com/p
 
 ### 🛠️ Code Editor & Shader Tools
 
+- **Quick Compile & Save:** Trigger shader compilation instantly with <kbd>ALT</kbd> + <kbd>Enter</kbd> (macOS: also <kbd>CMD</kbd> + <kbd>Enter</kbd>) and save shaders with <kbd>CTRL</kbd> + <kbd>S</kbd>.
+- **Pass Tab Navigation:** Seamlessly switch between shader pass tabs (Image, Common, Buffers) using <kbd>ALT</kbd> + <kbd>&larr;</kbd> / <kbd>&rarr;</kbd> without losing focus.
 - **Monaco Editor GLSL IntelliSense & Autocomplete:** Full autocompletion for GLSL built-in functions, keywords, vector swizzles, ShaderToy uniforms, and
   snippets (`CTRL + M` or `.`, `#` triggers).
 - **Go to Definition & Symbol Navigation:** Jump directly to definitions (<kbd>F12</kbd> or <kbd>CTRL</kbd> + Click) for user-defined functions, structs,
@@ -116,16 +118,23 @@ Download the latest release zip package from the [Releases](https://github.com/p
 | <kbd>SHIFT</kbd> + <kbd>CTRL</kbd> + <kbd>S</kbd>                | Take HQ Screenshot  | Captures current frame in high resolution.                                                |
 | <kbd>ALT</kbd> + <kbd>SHIFT</kbd> + <kbd>R</kbd>                 | Record Video        | Starts/stops deterministic canvas video recording.                                        |
 
-### Code Editor
+### Code Editor (Monaco & Native)
 
-| Shortcut / Trigger                                | Action           | Description                                                          |
-| :------------------------------------------------ | :--------------- | :------------------------------------------------------------------- |
-| <kbd>CTRL</kbd> + <kbd>M</kbd>                    | Code Completion  | Triggers GLSL autocomplete suggestions.                              |
-| <kbd>F12</kbd> or <kbd>CTRL</kbd> + Click         | Go to Definition | Jumps to definition of function, struct, macro, or variable.         |
-| <kbd>CTRL</kbd> + <kbd>SHIFT</kbd> + <kbd>O</kbd> | Symbol Outline   | Opens Quick Open symbol outline search in current file.              |
-| Hover over symbol                                 | Hover Tooltips   | Displays GLSL signature, documentation, and parameter types.         |
-| Type `(` or `,`                                   | Parameter Hints  | Displays active function signature and highlights current parameter. |
-| Cursor on `vec3(r, g, b)`                         | Color Picker     | Pops up an inline visual color picker.                               |
+| Shortcut / Trigger                                                        | Action                 | Description                                                                           |
+| :------------------------------------------------------------------------ | :--------------------- | :------------------------------------------------------------------------------------ |
+| <kbd>ALT</kbd> + <kbd>Enter</kbd>                                         | Compile & Run          | Compiles and runs the shader directly from Monaco (macOS: also <kbd>CMD</kbd> + <kbd>Enter</kbd>). |
+| <kbd>CTRL</kbd> + <kbd>S</kbd>                                            | Save Shader            | Saves the shader directly from Monaco.                                                |
+| <kbd>ALT</kbd> + <kbd>&larr;</kbd> / <kbd>&rarr;</kbd>                    | Switch Pass Tab        | Switches between shader pass tabs sequentially (macOS: <kbd>ALT</kbd> or <kbd>CMD</kbd> + <kbd>ALT</kbd> + <kbd>&larr;</kbd> / <kbd>&rarr;</kbd>). |
+| <kbd>CTRL</kbd> + <kbd>Space</kbd> or <kbd>CTRL</kbd> + <kbd>M</kbd>      | Code Completion        | Triggers GLSL autocomplete suggestions, built-in functions, and snippets.             |
+| <kbd>F12</kbd> or <kbd>CTRL</kbd> + Click                                 | Go to Definition       | Jumps to definition of function, struct, macro, or variable.                          |
+| <kbd>CTRL</kbd> + <kbd>SHIFT</kbd> + <kbd>O</kbd>                         | Symbol Outline         | Opens Quick Open symbol outline search in current file.                               |
+| Hover over symbol                                                         | Hover Tooltips         | Displays GLSL signature, documentation, mathematical formulas, and parameter types.   |
+| Type `(`, `,` or <kbd>CTRL</kbd> + <kbd>SHIFT</kbd> + <kbd>Space</kbd>    | Parameter Hints        | Displays active function signature and highlights current parameter.                  |
+| <kbd>F1</kbd>                                                             | Command Palette        | Opens Monaco editor command palette.                                                  |
+| <kbd>CTRL</kbd> + <kbd>F</kbd> / <kbd>CTRL</kbd> + <kbd>H</kbd>           | Find / Replace         | Opens in-editor search and replace.                                                    |
+| <kbd>CTRL</kbd> + Scroll                                                  | Zoom Font              | Zooms editor font size in or out.                                                     |
+| Cursor on `vec3(r, g, b)`                                                 | Color Picker           | Pops up an inline visual color picker.                                                |
+| Click <kbd>?</kbd> on Monaco tab                                          | Shortcuts & Help Modal | Displays Monaco keyboard shortcuts and feature cheat-sheet dialog.                    |
 
 ---
 

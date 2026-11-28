@@ -1,5 +1,10 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.15.13 (28-11-2026)
+    - Fix time slider scrubbing, time loop wrap-around, and video recording time updates for Shadertoy's updated closure-based `Effect` API (`mEffect.SetTime()` and getter-only `mTf`) ([Issue #241](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/241)).
+    - Fix GPU pass render timings (`RenderMeters`) for factory-based `EffectPass` objects without `EffectPass.prototype.Paint`, using per-pass `Paint` wrapping and `GetType()`/`GetName()`/`GetInputs()` accessors ([Issue #241](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/241)).
+    - Update Monaco channel sampler detection to support `GetInputs()` on modern `EffectPass` instances.
+
 - 0.15.12 (15-11-2026)
     - Add pass tab switching shortcuts (`Alt + Left/Right` and macOS `Cmd + Alt + Left/Right`) to the Monaco editor ([Issue #240](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/240)).
     - Trigger frame redraw (`mEffect.RequestFrame()`) on canvas resolution changes and fullscreen transitions while paused without altering pause state.

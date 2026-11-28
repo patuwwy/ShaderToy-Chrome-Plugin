@@ -204,4 +204,117 @@ test.describe('Timebar Regression Tests', () => {
         expect(await page.evaluate(() => window.gShaderToy.mIsPaused)).toBe(true);
         expect(await page.evaluate(() => window.gShaderToy.mTime)).toBeCloseTo(12.0, 2);
     });
+
+    test('scrubbing and loop wrap work with closure-based Effect (getter-only mTf, SetTime, GetType/GetInputs)', async({ page }) => {
+        const pageErrors = [];
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        const slider = page.locator('.toyplug-controls-container .time-slider input[type="range"]');
+        const loopToggle = page.locator('.toyplug-controls-container .ste-loop-toggle');
+        const minInput = page.locator('.toyplug-controls-container .ste-min-input');
+        const maxInput = page.locator('.toyplug-controls-container .ste-max-input');
+        await expect(slider).toBeAttached();
+
+        // Replace gShaderToy.mEffect with modern Shadertoy closure-based factory structure
+        await page.evaluate(() => {
+            let w = 0;
+            let paused = false;
+            let forceFrame = false;
+            let requestFrameCount = 0;
+            const setTimeCalls = [];
+            const mockVideo = { controls: false, currentTime: 0 };
+
+            const passes = [
+                {
+                    GetType: () => 'image',
+                    GetName: () => 'Image',
+                    GetInputs: () => [{ video: mockVideo }]
+                },
+                {
+                    GetType: () => 'common',
+                    GetName: () => 'Common',
+                    GetInputs: () => []
+                }
+            ];
+
+            const modernEffect = {
+                SetTime: sec => {
+                    setTimeCalls.push(sec);
+                    w = sec * 1000;
+                },
+                RequestFrame: () => {
+                    requestFrameCount++;
+                    forceFrame = true;
+                },
+                IsPaused: () => paused,
+                Pause: () => {
+                    paused = true;
+                },
+                Play: () => {
+                    paused = false;
+                }
+            };
+
+            Object.defineProperties(modernEffect, {
+                mTf: {
+                    get: () => w
+                },
+                mPasses: {
+                    get: () => passes
+                },
+                mForceFrame: {
+                    get: () => forceFrame,
+                    set: val => {
+                        forceFrame = Boolean(val);
+                    }
+                }
+            });
+
+            window.gShaderToy.mEffect = modernEffect;
+            window.gShaderToy.pauseTime = () => {
+                paused = !paused;
+            };
+            window.__advanceModernClock = ms => {
+                w = ms;
+            };
+            window.__getModernState = () => ({
+                mTf: modernEffect.mTf,
+                setTimeCalls: setTimeCalls.slice(),
+                requestFrameCount: requestFrameCount,
+                videoCurrentTime: mockVideo.currentTime
+            });
+        });
+
+        // Scrub slider to 7.5s (7500ms)
+        await slider.dispatchEvent('mousedown');
+        await slider.evaluate(el => {
+            el.value = '7500';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await slider.dispatchEvent('mouseup');
+
+        const afterScrub = await page.evaluate(() => window.__getModernState());
+        expect(pageErrors).toEqual([]);
+        expect(afterScrub.setTimeCalls).toContain(7.5);
+        expect(afterScrub.mTf).toBeCloseTo(7500, 1);
+        expect(afterScrub.videoCurrentTime).toBeCloseTo(7.5, 2);
+        expect(afterScrub.requestFrameCount).toBeGreaterThan(0);
+        expect(await page.locator('#myTime').textContent()).toBe('7.50');
+
+        // Configure loop [1.00, 3.00] and verify wrap-around calls SetTime(1.0) without throwing
+        await minInput.fill('1.00');
+        await minInput.dispatchEvent('change');
+        await maxInput.fill('3.00');
+        await maxInput.dispatchEvent('change');
+        await loopToggle.check();
+
+        await page.evaluate(() => window.__advanceModernClock(3500));
+
+        await page.waitForFunction(() => window.__getModernState().mTf <= 1050);
+
+        const afterWrap = await page.evaluate(() => window.__getModernState());
+        expect(pageErrors).toEqual([]);
+        expect(afterWrap.mTf).toBeCloseTo(1000, 1);
+        expect(afterWrap.setTimeCalls).toContain(1);
+    });
 });

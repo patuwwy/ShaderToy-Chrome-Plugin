@@ -13,14 +13,18 @@ The project is a browser extension for shadertoy.com with Chrome and Firefox bui
 - `app/popup.html` + `app/popup.js`: extension popup UI and logic
 - `app/shadertoy-plugin*.js`: main feature modules
 - `app/add-ons/`: optional feature modules and vendored Monaco assets
+- `tests/`: automated Playwright test suites (`*.spec.js`)
+- `tests/fixtures/`: local mock harnesses (`shadertoy-harness.html`, `shadertoy-profile-harness.html`)
 - `manifests/manifest-chrome.json`: Chrome manifest template
 - `manifests/manifest-firefox.json`: Firefox manifest template
 - `manifests/version.txt`: single source of truth for release version
 - `CHANGELOG.md`: major changes history
+- `.githooks/`: repository git hooks (e.g. `pre-push` running lint and tests)
 
 ## Build and Release Facts
 
-- CI/CD workflow: `.github/workflows/main.yml`
+- CI/CD release workflow: `.github/workflows/main.yml` (runs on `runs-on: self-hosted`)
+- CI regression test workflow: `.github/workflows/test.yml` (parallel `lint` and `test` jobs with Playwright report artifacts)
 - Packaging copies `app/*` and injects manifest templates per browser.
 - Version is read from `manifests/version.txt` and written into packaged manifest files.
 - Firefox package also injects `browser_specific_settings.gecko.id` from secrets.
@@ -53,15 +57,17 @@ The project is a browser extension for shadertoy.com with Chrome and Firefox bui
 
 After code changes, validate at least the impacted area:
 
-1. Lint/syntax: run `npx eslint "app/*.js"` and ensure edited files have no linter or editor errors.
-2. Chrome manual check:
+1. Lint/syntax: run `npx eslint "app/*.js"` (and any edited test files in `tests/`) to ensure no linter or editor errors.
+2. Automated tests: run `npm test` or `npx playwright test` to verify all regression and unit tests pass.
+   - Note: the local pre-push hook (`.githooks/pre-push`) automatically enforces linting and test passes before any `git push` is accepted.
+3. Chrome manual check:
    - load unpacked extension from project root,
    - open shadertoy.com and verify target behavior,
    - open popup and verify UI behavior.
-3. Firefox manual check (for compatibility-sensitive changes):
+4. Firefox manual check (for compatibility-sensitive changes):
    - load temporary add-on from `app/manifest.json` or packaged output,
    - re-check the same behavior and popup.
-4. If release-related files changed, verify:
+5. If release-related files changed, verify:
    - `manifests/version.txt` value,
    - matching `CHANGELOG.md` top entry.
 
@@ -78,5 +84,13 @@ After code changes, validate at least the impacted area:
 - Automated tests must run in isolation without mutating production data:
   - **No user accounts**: Tests must NEVER create real accounts on shadertoy.com or log in with credentials in CI/CD.
   - **No shader creation/saving**: Tests must NEVER publish, save, overwrite, or mutate shaders on live shadertoy.com servers.
-  - **Mock harness for mutations**: Any saving, publishing, or draft creation logic (e.g. *Save as New Draft*, *Fork*) must be tested on local mock harnesses (`tests/fixtures/`) or with mocked network responses (`page.route` in Playwright).
+  - **Mock harnesses**: Local mock harnesses in `tests/fixtures/` isolate testing without live server mutations:
+    - `tests/fixtures/shadertoy-harness.html`: editor, CodeMirror/Monaco, player, uniforms, media capture, parameters, and view/new routes.
+    - `tests/fixtures/shadertoy-profile-harness.html`: profile page layout, status tile grouping (`TilesView`), preview images, and batch download (`ShaderDownload`).
+  - **Native dialog handling (`window.confirm`, `window.alert`)**:
+    - Always register dialog listeners (`page.waitForEvent('dialog')` or `page.once('dialog')`) *before* triggering the click action to avoid race conditions and timeouts.
+    - Always assert `expect(dialog.message()).toBe(...)` explicitly to prevent false positives caused by Playwright's default auto-dismiss behavior.
   - **Live Canary tests are read-only**: Live Canary specs running against `https://www.shadertoy.com/new` or public shaders are strictly read-only checks for DOM contract and extension script injection without console errors.
+  - **Self-hosted runner & ARM64 optimization**:
+    - In `playwright.config.js`, concurrency is tuned for ARM64 self-hosted runners (`workers: 2`, `timeout: 60000ms`, `expect.timeout: 10000ms`, `retries: 2`) to prevent CPU and I/O saturation during software WebGL rasterization (SwiftShader) on Raspberry Pi 4.
+    - In CI/CD workflows, never pass `--with-deps` to `npx playwright install chromium`, as non-interactive sudo prompts will fail on self-hosted daemons.

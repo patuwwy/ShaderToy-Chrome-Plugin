@@ -2131,7 +2131,10 @@
                     }
                 }
 
-                var a_inputs = o_pass.mInputs || (o_doc_pass && o_doc_pass.mInputs) || (o_effect_pass && o_effect_pass.mInputs);
+                var f_get_inputs = function(p) {
+                    return p ? (typeof p.GetInputs === 'function' ? p.GetInputs() : p.mInputs) : null;
+                };
+                var a_inputs = f_get_inputs(o_pass) || f_get_inputs(o_doc_pass) || f_get_inputs(o_effect_pass);
                 if (Array.isArray(a_inputs) && a_inputs[n_ch]) {
                     var o_input = a_inputs[n_ch];
                     var s_type = (o_input.mType || (o_input.mInfo && o_input.mInfo.mType) || o_input.type || '').toLowerCase();

@@ -849,26 +849,31 @@
                     var curSt = getShaderToy();
                     if (curSt) {
                         var currentFrameNumber = Math.round(frameTimeMs / 1000 * targetFps);
-                        curSt.mTOffset = frameTimeMs;
-                        curSt.mTo = frameTimeMs - dtMs;
-                        curSt.mTf = frameTimeMs;
-                        curSt.mFpsFrame = currentFrameNumber;
-                        curSt.mRestarted = false;
-                        curSt.mForceFrame = true;
+                        safeSet(curSt, 'mTOffset', frameTimeMs);
+                        safeSet(curSt, 'mTo', frameTimeMs - dtMs);
+                        safeSet(curSt, 'mTf', frameTimeMs);
+                        safeSet(curSt, 'mFpsFrame', currentFrameNumber);
+                        safeSet(curSt, 'mRestarted', false);
+                        safeSet(curSt, 'mForceFrame', true);
 
                         if (curSt.mEffect) {
-                            curSt.mEffect.mTOffset = frameTimeMs;
-                            curSt.mEffect.mTo = frameTimeMs - dtMs;
-                            curSt.mEffect.mTf = frameTimeMs;
-                            curSt.mEffect.mFpsTo = frameTimeMs - dtMs;
-                            curSt.mEffect.mFpsFrame = currentFrameNumber;
-                            curSt.mEffect.mFrame = currentFrameNumber;
-                            curSt.mEffect.mRestarted = false;
-                            curSt.mEffect.mForceFrame = true;
+                            if (typeof curSt.mEffect.SetTime === 'function') {
+                                try {
+                                    curSt.mEffect.SetTime(frameTimeMs / 1000);
+                                } catch (ignore) {}
+                            }
+                            safeSet(curSt.mEffect, 'mTOffset', frameTimeMs);
+                            safeSet(curSt.mEffect, 'mTo', frameTimeMs - dtMs);
+                            safeSet(curSt.mEffect, 'mTf', frameTimeMs);
+                            safeSet(curSt.mEffect, 'mFpsTo', frameTimeMs - dtMs);
+                            safeSet(curSt.mEffect, 'mFpsFrame', currentFrameNumber);
+                            safeSet(curSt.mEffect, 'mFrame', currentFrameNumber);
+                            safeSet(curSt.mEffect, 'mRestarted', false);
+                            safeSet(curSt.mEffect, 'mForceFrame', true);
 
                             if (curSt.mEffect.mPasses) {
                                 for (var p = 0; p < curSt.mEffect.mPasses.length; p++) {
-                                    curSt.mEffect.mPasses[p].mFrame = currentFrameNumber;
+                                    safeSet(curSt.mEffect.mPasses[p], 'mFrame', currentFrameNumber);
                                 }
                             }
                         }
@@ -1574,6 +1579,62 @@
     }
 
     /**
+     * Safely sets a property on an object, ignoring getter-only TypeErrors.
+     *
+     * @param {Object} obj
+     * @param {string} prop
+     * @param {*} val
+     */
+    function safeSet(obj, prop, val) {
+        if (!obj) {
+            return;
+        }
+        try {
+            obj[prop] = val;
+        } catch (ignore) {}
+    }
+
+    /**
+     * Gets pass type across legacy and closure-based EffectPass objects.
+     *
+     * @param {Object} pass
+     * @returns {string}
+     */
+    function getPassType(pass) {
+        if (!pass) {
+            return '';
+        }
+        return typeof pass.GetType === 'function' ? pass.GetType() : (pass.mType || '');
+    }
+
+    /**
+     * Gets pass display name across legacy and closure-based EffectPass objects.
+     *
+     * @param {Object} pass
+     * @returns {string}
+     */
+    function getPassName(pass) {
+        if (!pass) {
+            return '';
+        }
+        return typeof pass.GetName === 'function' ? pass.GetName() : (pass.mName || '');
+    }
+
+    /**
+     * Gets pass inputs array across legacy and closure-based EffectPass objects.
+     *
+     * @param {Object} pass
+     * @returns {Array}
+     */
+    function getPassInputs(pass) {
+        if (!pass) {
+            return [];
+        }
+        var inputs = typeof pass.GetInputs === 'function' ? pass.GetInputs() : pass.mInputs;
+        return Array.isArray(inputs) ? inputs : [];
+    }
+
+    /**
      * Checks if ShaderToy is currently paused.
      *
      * @returns {boolean}
@@ -2129,19 +2190,26 @@
         var frame = Math.round(value / 1000 * 60);
 
         if (mE) {
-            mE.mTOffset = value;
-            mE.mTo = realTime;
-            mE.mTf = value;
-            mE.mFpsTo = realTime;
-            mE.mFpsFrame = frame;
-            mE.mFrame = frame;
-            mE.mRestarted = true;
-            mE.mForceFrame = true;
-            mE.mTime = value / 1000;
+            if (typeof mE.SetTime === 'function') {
+                try {
+                    mE.SetTime(value / 1000);
+                } catch (ignore) {}
+            } else {
+                safeSet(mE, 'mTOffset', value);
+                safeSet(mE, 'mTo', realTime);
+                safeSet(mE, 'mTf', value);
+                safeSet(mE, 'mFpsTo', realTime);
+                safeSet(mE, 'mFpsFrame', frame);
+                safeSet(mE, 'mTime', value / 1000);
+            }
+
+            safeSet(mE, 'mFrame', frame);
+            safeSet(mE, 'mRestarted', true);
+            safeSet(mE, 'mForceFrame', true);
 
             if (mE.mPasses) {
                 for (var i = 0; i < mE.mPasses.length; i++) {
-                    mE.mPasses[i].mFrame = frame;
+                    safeSet(mE.mPasses[i], 'mFrame', frame);
                 }
             }
 
@@ -2152,13 +2220,13 @@
             }
         }
 
-        st.mTOffset = value;
-        st.mTo = realTime;
-        st.mTf = value;
-        st.mFpsTo = realTime;
-        st.mFpsFrame = frame;
-        st.mRestarted = true;
-        st.mForceFrame = true;
+        safeSet(st, 'mTOffset', value);
+        safeSet(st, 'mTo', realTime);
+        safeSet(st, 'mTf', value);
+        safeSet(st, 'mFpsTo', realTime);
+        safeSet(st, 'mFpsFrame', frame);
+        safeSet(st, 'mRestarted', true);
+        safeSet(st, 'mForceFrame', true);
 
         if (typeof st.Render === 'function') {
             try {
@@ -2190,7 +2258,8 @@
         var timeInSeconds = value / 1000;
 
         st.mEffect.mPasses.forEach(function mPass(pass) {
-            if (pass.mType === 'sound') {
+            var passType = getPassType(pass);
+            if (passType === 'sound') {
                 if (pass.mBuffer) {
                     if (pass.mPlayNode) {
                         try {
@@ -2215,11 +2284,18 @@
                     } else {
                         pass.mPlaying = false;
                     }
+                } else if (typeof pass.Pause === 'function' && typeof pass.Resume === 'function') {
+                    if (!isShaderPaused() && typeof pass.isSoundOutputPlaying === 'function' && pass.isSoundOutputPlaying()) {
+                        try {
+                            pass.Pause();
+                            pass.Resume(timeInSeconds, false);
+                        } catch (ignore) {}
+                    }
                 }
                 return;
             }
 
-            pass.mInputs.forEach(function mInput(input) {
+            getPassInputs(pass).forEach(function mInput(input) {
                 var media = null;
 
                 if (input) {
@@ -2572,7 +2648,11 @@
 
     class RenderMeters {
         setUpInstanceVariables() {
-            this.gl = gShaderToy.mCanvas.getContext('webgl2');
+            const st = getShaderToy();
+            if (!st || !st.mCanvas) {
+                return;
+            }
+            this.gl = st.mCanvas.getContext('webgl2');
             this.ext = this.gl instanceof WebGL2RenderingContext && this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
 
             if (!this.ext) {
@@ -2604,7 +2684,6 @@
 
                 this.replaceShaderToyPaint();
                 this.replaceShaderToyCreate();
-                this.setTimer();
             } else {
                 console.warn('EXT_disjoint_timer_query_webgl2 extension not available');
 
@@ -2619,7 +2698,9 @@
             extensionElements.renderMetersContainer = document.createElement('div');
             extensionElements.renderMetersContainer.classList.add('ste-rendering-meters');
 
-            shaderToyElements.shaderPlayer.appendChild(extensionElements.renderMetersContainer);
+            if (shaderToyElements.shaderPlayer) {
+                shaderToyElements.shaderPlayer.appendChild(extensionElements.renderMetersContainer);
+            }
 
             document.addEventListener('toyplug:renderTimersVisibility', e => {
                 this.setState(e.detail.enabled);
@@ -2639,9 +2720,13 @@
         }
 
         setState(newState) {
-            if (!newState) {
+            if (this.interval) {
                 clearInterval(this.interval);
-            } else {
+                this.interval = null;
+            }
+
+            if (newState) {
+                this.wrapExistingPasses();
                 this.setTimer();
             }
 
@@ -2661,8 +2746,9 @@
 
         initPass(pass) {
             const self = this;
+            const passType = getPassType(pass);
 
-            if (self.mTimingSupport && pass.mType != 'common' && pass.mType != 'sound') {
+            if (self.mTimingSupport && passType !== 'common' && passType !== 'sound' && !pass.mTiming) {
                 pass.mTiming = {
                     query: Array.from({ length: self.NUM_QUERIES }, () => self.mTimingSupport.createQuery()),
                     cursor: 0,
@@ -2675,58 +2761,132 @@
             pass.ste = true;
         }
 
-        replaceShaderToyPaint() {
-            const self = this;
-            let oldEffectPassPaint = EffectPass.prototype.Paint;
+        measurePassPaint(pass, origPaint, args) {
+            if (!pass.mTiming && !pass.ste) {
+                this.initPass(pass);
+            }
 
-            EffectPass.prototype.Paint = function(...args) {
-                let timing = this.mTiming;
+            const timing = pass.mTiming;
+            if (timing) {
+                this.mTimingSupport.beginQuery(timing.query[timing.cursor]);
+            }
 
+            try {
+                return origPaint.apply(pass, args);
+            } finally {
                 if (timing) {
-                    self.mTimingSupport.beginQuery(timing.query[timing.cursor]);
-                }
-
-                let result = oldEffectPassPaint.apply(this, args);
-
-                if (timing) {
-                    self.mTimingSupport.endQuery();
+                    this.mTimingSupport.endQuery();
                     timing.cursor = (timing.cursor + 1) % timing.query.length;
 
                     if (timing.wait > 0) {
                         --timing.wait;
                     } else {
                         let prev = timing.cursor;
-                        let available = self.mTimingSupport.isAvailable(timing.query[prev]);
-                        let disjoint = self.mTimingSupport.isDisjoint();
+                        let available = this.mTimingSupport.isAvailable(timing.query[prev]);
+                        let disjoint = this.mTimingSupport.isDisjoint();
 
                         if (available && !disjoint) {
-                            let elapsed = self.mTimingSupport.getResult(timing.query[prev]);
+                            let elapsed = this.mTimingSupport.getResult(timing.query[prev]);
                             timing.accumTime += elapsed * 1e-6;
                             timing.accumSamples++;
                         }
                     }
                 }
+            }
+        }
 
-                if (!timing && !this.ste) {
-                    self.initPass.call(self, this);
+        wrapPass(pass) {
+            if (!pass) {
+                return;
+            }
+
+            if (!pass.ste) {
+                this.initPass(pass);
+            }
+
+            if (typeof pass.Paint === 'function' && !pass.Paint.__steWrapped) {
+                const self = this;
+                const origPaint = pass.Paint;
+                const wrappedPaint = function(...args) {
+                    return self.measurePassPaint(this, origPaint, args);
+                };
+                wrappedPaint.__steWrapped = true;
+                pass.Paint = wrappedPaint;
+            }
+        }
+
+        wrapExistingPasses() {
+            const st = getShaderToy();
+            if (st && st.mEffect && Array.isArray(st.mEffect.mPasses)) {
+                st.mEffect.mPasses.forEach(pass => {
+                    this.wrapPass(pass);
+                });
+            }
+        }
+
+        replaceShaderToyPaint() {
+            const self = this;
+
+            if (typeof EffectPass !== 'undefined' && EffectPass.prototype && typeof EffectPass.prototype.Paint === 'function' && !EffectPass.prototype.Paint.__steWrapped) {
+                let oldEffectPassPaint = EffectPass.prototype.Paint;
+                let wrappedProtoPaint = function(...args) {
+                    return self.measurePassPaint(this, oldEffectPassPaint, args);
+                };
+                wrappedProtoPaint.__steWrapped = true;
+                EffectPass.prototype.Paint = wrappedProtoPaint;
+            }
+
+            this.wrapExistingPasses();
+
+            const st = getShaderToy();
+            if (st && st.mEffect) {
+                if (typeof st.mEffect.AddPass === 'function' && !st.mEffect.AddPass.__steWrapped) {
+                    const origAddPass = st.mEffect.AddPass;
+                    const wrappedAddPass = function(...args) {
+                        const result = origAddPass.apply(this, args);
+                        self.wrapExistingPasses();
+                        return result;
+                    };
+                    wrappedAddPass.__steWrapped = true;
+                    st.mEffect.AddPass = wrappedAddPass;
                 }
 
-                return result;
-            };
+                if (typeof st.mEffect.Load === 'function' && !st.mEffect.Load.__steWrapped) {
+                    const origLoad = st.mEffect.Load;
+                    const wrappedLoad = function(...args) {
+                        const result = origLoad.apply(this, args);
+                        self.wrapExistingPasses();
+                        if (result && typeof result.then === 'function') {
+                            return result.then(res => {
+                                self.wrapExistingPasses();
+                                return res;
+                            });
+                        }
+                        return result;
+                    };
+                    wrappedLoad.__steWrapped = true;
+                    st.mEffect.Load = wrappedLoad;
+                }
+            }
         }
 
         replaceShaderToyCreate() {
-            const self = this;
+            if (typeof EffectPass === 'undefined' || !EffectPass.prototype || typeof EffectPass.prototype.Create !== 'function' || EffectPass.prototype.Create.__steWrapped) {
+                return;
+            }
 
+            const self = this;
             let oldEffectPassCreate = EffectPass.prototype.Create;
 
-            EffectPass.prototype.Create = function(...args) {
+            let wrappedCreate = function(...args) {
                 let result = oldEffectPassCreate.apply(this, args);
 
                 self.initPass.call(self, this);
 
                 return result;
             };
+            wrappedCreate.__steWrapped = true;
+            EffectPass.prototype.Create = wrappedCreate;
         }
 
         updateElementVisibility() {
@@ -2734,11 +2894,25 @@
         }
 
         setTimer() {
+            if (this.interval) {
+                clearInterval(this.interval);
+                this.interval = null;
+            }
+
             this.interval = setInterval(() => {
+                const st = getShaderToy();
+                if (!st || !st.mEffect || !st.mEffect.mPasses) {
+                    return;
+                }
+
                 let numPasses = 0;
                 const passData = [];
 
-                for (let pass of gShaderToy.mEffect.mPasses) {
+                for (let pass of st.mEffect.mPasses) {
+                    if (!pass.ste || (typeof pass.Paint === 'function' && !pass.Paint.__steWrapped)) {
+                        this.wrapPass(pass);
+                    }
+
                     let timing = pass.mTiming;
 
                     if (!timing) {
@@ -2757,8 +2931,8 @@
 
                     passData[numPasses++] = {
                         avgRenderTime: timing.average.toFixed(2),
-                        name: pass.mName,
-                        compilationTime: pass.mCompilationTime
+                        name: getPassName(pass) || 'Pass',
+                        compilationTime: typeof pass.GetCompilationTime === 'function' ? pass.GetCompilationTime() : pass.mCompilationTime
                     };
                 }
 

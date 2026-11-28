@@ -502,6 +502,31 @@
                     };
                 },
 
+                Load: function(shaderData) {
+                    this._loadedShader = shaderData;
+                    if (shaderData && shaderData.info) {
+                        this.mInfo = Object.assign({}, shaderData.info);
+                    }
+                    if (shaderData && Array.isArray(shaderData.renderpass)) {
+                        this.mPass = shaderData.renderpass.map(function(rp) {
+                            return {
+                                mHeader: '',
+                                mSource: rp.code || '',
+                                mDocs: {
+                                    text: rp.code || '',
+                                    getValue: function() {
+                                        return this.text;
+                                    },
+                                    setValue: function(val) {
+                                        this.text = val;
+                                    }
+                                }
+                            };
+                        });
+                    }
+                    this._dispatch('shadertoy:load', { shader: shaderData });
+                },
+
                 mInfo: {
                     id: 'test_shader_id',
                     name: 'Test Mock Shader',
@@ -862,6 +887,8 @@
     </script>
 
     <!-- Auto-load extension scripts synchronously like contentscript.js -->
+    <script src="../../app/scripts/node-sanitize-filename.js"></script>
+    <script src="../../app/scripts/jszip-3.1.5.js"></script>
     <script src="../../app/scripts/webm-muxer.js"></script>
     <script>
         if (!window.location.search.includes('no-plugin')) {
