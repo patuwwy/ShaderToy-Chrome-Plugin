@@ -166,18 +166,18 @@ test.describe('Priority 3: Profile Page Tests', () => {
         let signInRequested = false;
 
         await page.route('https://www.shadertoy.com/signin*', async route => {
-            signInRequested = true;
             await route.fulfill({
                 status: 200,
                 contentType: 'text/html',
                 body: '<html><body>Sign In Page</body></html>'
             });
+            signInRequested = true;
         });
 
         await setupProfilePage(page, { emptyHead: true });
 
         await expect.poll(() => signInRequested).toBe(true);
-        expect(page.url()).toContain('/signin');
+        await expect(page).toHaveURL(/\/signin/);
     });
 
     test('waitForShaders polls and initializes once asynchronous table rows are populated', async({ page }) => {
