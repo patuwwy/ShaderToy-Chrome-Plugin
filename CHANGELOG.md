@@ -1,5 +1,8 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.1 (01-12-2026)
+    - Fix **Paint calls** (`#ste-renderSpeed`) multiplier for Shadertoy's closure-based `Effect` loop by wrapping `mEffect.mPasses[i].Paint` directly (with fallback to `mEffect.Paint` / `Effect.prototype.Paint`).
+
 - 0.16.0 (01-12-2026)
     - Adapt extension to upstream Shadertoy.com architecture changes that moved `gShaderToy`, `ShaderToy`, `gShaderID`, `gThemeName`, and `iLoadShader` out of global `window` scope into closure-scoped inline IIFEs.
     - Add `document_start` MAIN-world preload bridge (`shadertoy-preload.js`) to intercept Shadertoy's watch controller bootstrap (`initWatchCapture`) and restore `window.ShaderToy`, `window.gShaderToy`, `window.gShaderID`, `window.gThemeName`, and `window.iLoadShader` across Chrome and Firefox.

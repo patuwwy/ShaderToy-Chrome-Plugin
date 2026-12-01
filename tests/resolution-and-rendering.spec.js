@@ -205,4 +205,34 @@ test.describe('Resolution Multipliers and Rendering Mode Tests', () => {
         expect(timeAfterExit).toBeCloseTo(timeBefore, 3);
         expect(frameAfterExit).toBe(frameBefore);
     });
+
+    test('Paint calls selector multiplies pass Paint invocations even when Effect.Paint is bypassed', async({ page }) => {
+        const speedSelect = page.locator('#ste-renderSpeed');
+        await expect(speedSelect).toBeAttached();
+
+        // Simulate modern Shadertoy where Effect.prototype.Paint is undefined and
+        // the render loop calls mPasses[i].Paint directly.
+        await page.evaluate(() => {
+            delete window.Effect.prototype.Paint;
+            window.__passPaintCount = 0;
+            window.gShaderToy.mEffect.mPasses[0].Paint = function() {
+                window.__passPaintCount++;
+            };
+        });
+
+        await speedSelect.selectOption('4');
+        await page.evaluate(() => {
+            window.gShaderToy.mEffect.mPasses[0].Paint();
+        });
+        const countAt4 = await page.evaluate(() => window.__passPaintCount);
+        expect(countAt4).toBe(4);
+
+        await speedSelect.selectOption('1');
+        await page.evaluate(() => {
+            window.__passPaintCount = 0;
+            window.gShaderToy.mEffect.mPasses[0].Paint();
+        });
+        const countAt1 = await page.evaluate(() => window.__passPaintCount);
+        expect(countAt1).toBe(1);
+    });
 });

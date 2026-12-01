@@ -1805,7 +1805,9 @@
                 this.onChangeRenderSpeedSelector.bind(this)
             );
 
-            this._Paint = Effect.prototype.Paint;
+            this._Paint = (typeof Effect !== 'undefined' && Effect.prototype)
+                ? Effect.prototype.Paint
+                : null;
             this.setControlsVisibility(this.getControlsVisibilitySavedState());
         }
 
@@ -2057,18 +2059,60 @@
         }
 
         onChangeRenderSpeedSelector(e) {
-            let speedFactor = e.target.value,
-                self = this;
+            let speedFactor = parseInt(e.target.value, 10) || 1,
+                self = this,
+                st = getShaderToy(),
+                mE = st && st.mEffect;
 
-            if (!self._Paint && typeof Effect.prototype.Paint === 'function') {
-                self._Paint = Effect.prototype._Paint;
+            if (mE && Array.isArray(mE.mPasses)) {
+                let wrappedAnyPass = false;
+                for (let p = 0; p < mE.mPasses.length; p++) {
+                    const pass = mE.mPasses[p];
+                    if (pass && typeof pass.Paint === 'function') {
+                        if (!pass._steOrigSpeedPaint) {
+                            pass._steOrigSpeedPaint = pass.Paint;
+                        }
+                        const origPassPaint = pass._steOrigSpeedPaint;
+                        pass.Paint = function(...args) {
+                            let res;
+                            for (let i = 0; i < speedFactor; i++) {
+                                res = origPassPaint.apply(this, args);
+                            }
+                            return res;
+                        };
+                        wrappedAnyPass = true;
+                    }
+                }
+                if (wrappedAnyPass) {
+                    return;
+                }
             }
 
-            Effect.prototype.Paint = function(...args) {
-                for (let i = 0; i < speedFactor; i++) {
-                    self._Paint.apply(this, args);
+            if (mE && typeof mE.Paint === 'function') {
+                if (!mE._steOrigPaint) {
+                    mE._steOrigPaint = mE.Paint;
                 }
-            };
+                const origPaint = mE._steOrigPaint;
+                mE.Paint = function(...args) {
+                    for (let i = 0; i < speedFactor; i++) {
+                        origPaint.apply(this, args);
+                    }
+                };
+                return;
+            }
+
+            if (typeof Effect !== 'undefined' && Effect.prototype) {
+                if (!self._Paint && typeof Effect.prototype.Paint === 'function') {
+                    self._Paint = Effect.prototype.Paint;
+                }
+                if (typeof self._Paint === 'function') {
+                    Effect.prototype.Paint = function(...args) {
+                        for (let i = 0; i < speedFactor; i++) {
+                            self._Paint.apply(this, args);
+                        }
+                    };
+                }
+            }
         }
 
         onChangeMinInput() {
