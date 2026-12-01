@@ -2479,39 +2479,41 @@
                 window.require(['vs/editor/editor.main'], registerEditorEvents);
             };
 
-            var f_ChangePass_old = window.ShaderToy.prototype.ChangePass;
-            window.ShaderToy.prototype.ChangePass = function(n_id) {
-                var n_prev_active_doc = this.mActiveDoc;
-                var b_monaco_active = self.isMonacoSelected();
+            if (window.ShaderToy && window.ShaderToy.prototype && typeof window.ShaderToy.prototype.ChangePass === 'function') {
+                var f_ChangePass_old = window.ShaderToy.prototype.ChangePass;
+                window.ShaderToy.prototype.ChangePass = function(n_id) {
+                    var n_prev_active_doc = this.mActiveDoc;
+                    var b_monaco_active = self.isMonacoSelected();
 
-                if (b_monaco_active && self.o_editor_monaco && self.o_editor_monaco.getModel) {
-                    if (!self.o_view_states) {
-                        self.o_view_states = {};
-                    }
-                    self.o_view_states[n_prev_active_doc] = self.o_editor_monaco.saveViewState();
-                    self.forceSyncMonacoToActiveDoc();
-                }
-
-                f_ChangePass_old.call(this, n_id);
-
-                if (b_monaco_active) {
-                    if (self.o_editor_monaco) {
-                        var o_new_model = self.getOrCreateModelForPass(n_id);
-                        if (o_new_model) {
-                            if (self.o_editor_monaco.getModel() !== o_new_model) {
-                                self.o_editor_monaco.setModel(o_new_model);
-                            }
-                            if (self.o_view_states && self.o_view_states[n_id]) {
-                                self.o_editor_monaco.restoreViewState(self.o_view_states[n_id]);
-                            }
-                            self.o_editor_monaco.focus();
+                    if (b_monaco_active && self.o_editor_monaco && self.o_editor_monaco.getModel) {
+                        if (!self.o_view_states) {
+                            self.o_view_states = {};
                         }
+                        self.o_view_states[n_prev_active_doc] = self.o_editor_monaco.saveViewState();
+                        self.forceSyncMonacoToActiveDoc();
                     }
-                } else if (self.o_editor_monaco) {
-                    self.syncPassDocToMonacoModel(n_prev_active_doc);
-                    self.syncPassDocToMonacoModel(n_id);
-                }
-            };
+
+                    f_ChangePass_old.call(this, n_id);
+
+                    if (b_monaco_active) {
+                        if (self.o_editor_monaco) {
+                            var o_new_model = self.getOrCreateModelForPass(n_id);
+                            if (o_new_model) {
+                                if (self.o_editor_monaco.getModel() !== o_new_model) {
+                                    self.o_editor_monaco.setModel(o_new_model);
+                                }
+                                if (self.o_view_states && self.o_view_states[n_id]) {
+                                    self.o_editor_monaco.restoreViewState(self.o_view_states[n_id]);
+                                }
+                                self.o_editor_monaco.focus();
+                            }
+                        }
+                    } else if (self.o_editor_monaco) {
+                        self.syncPassDocToMonacoModel(n_prev_active_doc);
+                        self.syncPassDocToMonacoModel(n_id);
+                    }
+                };
+            }
 
             if (!document.getElementById('editorManager')) {
                 var s_html_editor_choice = [
