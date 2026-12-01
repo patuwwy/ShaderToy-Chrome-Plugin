@@ -811,7 +811,7 @@
     width: 32px;
     height: 16px;
     border-radius: 6px;
-    border: 4px solid ${gThemeName === 'dark' ? 'white' : 'black'};
+    border: 4px solid ${(typeof gThemeName !== 'undefined' ? gThemeName : 'dark') === 'dark' ? 'white' : 'black'};
     transform: translate(0, 1px);
     z-index: 10;
 }
@@ -830,7 +830,7 @@
     border-radius: 3px;
     border: 1px solid silver;
 
-    background: ${gThemeName === 'dark' ? 'black' : 'white'};
+    background: ${(typeof gThemeName !== 'undefined' ? gThemeName : 'dark') === 'dark' ? 'black' : 'white'};
     font-size: 90%;
     font-family: monospace;
 
@@ -843,13 +843,13 @@
     padding: 0 4px;
     border-radius: 2px;
     white-space: pre;
-    color: ${gThemeName === 'dark' ? 'white' : 'black'};
+    color: ${(typeof gThemeName !== 'undefined' ? gThemeName : 'dark') === 'dark' ? 'white' : 'black'};
     cursor: pointer;
 }
 
 li.cm-hint-active {
     background: #08f;
-    color: ${gThemeName === 'dark' ? 'black' : 'white'};
+    color: ${(typeof gThemeName !== 'undefined' ? gThemeName : 'dark') === 'dark' ? 'black' : 'white'};
 }
 `;
     document.getElementsByTagName('head')[0].appendChild(style);

@@ -1474,11 +1474,22 @@
                                     }
 
                                     try {
-                                        while(st.mEffect.mPasses.length) {
-                                            st.mEffect.DestroyPass(0);
+                                        if (
+                                            st.mEffect &&
+                                            Array.isArray(st.mEffect.mPasses) &&
+                                            typeof st.mEffect.DestroyPass === 'function'
+                                        ) {
+                                            while (st.mEffect.mPasses.length) {
+                                                st.mEffect.DestroyPass(0);
+                                            }
                                         }
 
-                                        st.Load(JSON.parse(text, true));
+                                        var loadRes = st.Load(JSON.parse(text));
+                                        if (loadRes && typeof loadRes.catch === 'function') {
+                                            loadRes.catch(function() {
+                                                window.alert('Failed to load shader!');
+                                            });
+                                        }
                                     } catch (error) {
                                         window.alert('Failed to load shader!');
                                     }
@@ -2365,29 +2376,57 @@
             window.gIsMyShader = true;
 
             try {
-                st.mEffect.mGLContext = null;
-                st.mEffect.DestroyPass(0);
-
-                setTimeout(function() {
-                    while(st.mEffect.mPasses.length) {
-                        st.mEffect.DestroyPass(0);
-                    }
-
-                    window.iLoadShader([JSON.parse(storedShader)]);
-
+                var applyForkMetadata = function() {
                     window.localStorage.setItem(
                         LOCALSTORAGE_SHADER_FORK_KEYNAME,
                         ''
                     );
 
-                    st.mInfo.username = 'None';
-                    st.mInfo.id = '-1';
-                    st.mNeedsSave = true;
+                    if (st.mInfo) {
+                        st.mInfo.username = 'None';
+                        st.mInfo.id = '-1';
+                    }
+                    if (typeof st.SetNeedSave === 'function') {
+                        st.SetNeedSave(true);
+                    } else {
+                        safeSet(st, 'mNeedsSave', true);
+                    }
 
                     if (document.getElementById('published')) {
                         document.getElementById('published').value = '0';
                     }
-                }, 50);
+                };
+
+                var hasNativeILoadShader =
+                    typeof window.iLoadShader === 'function' &&
+                    !window.iLoadShader.__steShim;
+
+                if (
+                    hasNativeILoadShader &&
+                    st.mEffect &&
+                    typeof st.mEffect.DestroyPass === 'function'
+                ) {
+                    st.mEffect.mGLContext = null;
+                    st.mEffect.DestroyPass(0);
+
+                    setTimeout(function() {
+                        while (st.mEffect.mPasses.length) {
+                            st.mEffect.DestroyPass(0);
+                        }
+
+                        window.iLoadShader([JSON.parse(storedShader)]);
+                        applyForkMetadata();
+                    }, 50);
+                } else if (typeof st.Load === 'function') {
+                    setTimeout(function() {
+                        var loadRes = st.Load(JSON.parse(storedShader), false);
+                        if (loadRes && typeof loadRes.then === 'function') {
+                            loadRes.then(applyForkMetadata);
+                        } else {
+                            applyForkMetadata();
+                        }
+                    }, 100);
+                }
             } catch (ignore) {}
         }
 
@@ -2536,8 +2575,29 @@
 
             slider.nextSibling.textContent = vPart + ': ' + value;
             if (st) {
-                st['mMouse' + axis] = value;
-                st.mForceFrame = true;
+                safeSet(st, 'mMouse' + axis, value);
+                safeSet(st, 'mForceFrame', true);
+
+                if (e && e.type === 'input' && st.mEffect) {
+                    var posX = Number(this.sliders[0] ? this.sliders[0].value : 0);
+                    var posY = Number(this.sliders[1] ? this.sliders[1].value : 0);
+                    var oriX = Number(this.sliders[2] ? this.sliders[2].value : 0);
+                    var oriY = Number(this.sliders[3] ? this.sliders[3].value : 0);
+
+                    safeSet(st.mEffect, 'mMouse' + axis, Number(value));
+                    safeSet(st.mEffect, 'mForceFrame', true);
+
+                    if (typeof st.mEffect.SetMouse === 'function') {
+                        try {
+                            st.mEffect.SetMouse(posX, posY, oriX, oriY);
+                        } catch (ignore) {}
+                    }
+                    if (typeof st.mEffect.RequestFrame === 'function') {
+                        try {
+                            st.mEffect.RequestFrame();
+                        } catch (ignore) {}
+                    }
+                }
             }
             setTimeout(this.onSliderBlur, 20);
         }

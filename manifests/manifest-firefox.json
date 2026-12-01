@@ -27,6 +27,13 @@
         {
             "matches": ["https://www.shadertoy.com/*"],
             "exclude_matches": ["https://www.shadertoy.com/signin"],
+            "js": ["shadertoy-preload.js"],
+            "run_at": "document_start",
+            "world": "MAIN"
+        },
+        {
+            "matches": ["https://www.shadertoy.com/*"],
+            "exclude_matches": ["https://www.shadertoy.com/signin"],
             "js": ["contentscript.js"],
             "css": ["style.css"],
             "run_at": "document_end"
@@ -36,6 +43,7 @@
         {
             "resources": [
                 "popup.js",
+                "shadertoy-preload.js",
                 "shadertoy-plugin.js",
                 "shadertoy-plugin-common.js",
                 "add-ons/shadertoy-plugin-codemirror.js",

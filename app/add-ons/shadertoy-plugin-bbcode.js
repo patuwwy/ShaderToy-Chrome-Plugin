@@ -209,12 +209,13 @@ transform: translate(4px, calc(-100% - 4px));`;
     }
     (function waitForTheme() {
         try {
+            const currentTheme = typeof gThemeName !== 'undefined' ? gThemeName : 'dark';
             const styles = `
             .bbcode-button {
             cursor: pointer;
-            background: ${gThemeName == 'dark' ? '#383838' : '#f0f0f0'};
+            background: ${currentTheme == 'dark' ? '#383838' : '#f0f0f0'};
             border: 1px solid #808080;
-            color: ${gThemeName == 'dark' ? '#b0b0b0' : '#000000'};
+            color: ${currentTheme == 'dark' ? '#b0b0b0' : '#000000'};
             margin: inherit;
             padding-top: 3px;
             z-index: 100;

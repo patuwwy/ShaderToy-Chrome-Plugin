@@ -3,66 +3,91 @@
 <head>
     <meta charset="utf-8">
     <title>ShaderToy Test Harness</title>
+    <script src="../../app/shadertoy-preload.js"></script>
     <script>
-        // Ensure location matches ToyPlug.isEditPage() regexp: /(.com\/view|.com\/new)/
-        if (!window.location.href.match(/(.com\/view|.com\/new)/)) {
-            try {
-                history.replaceState(null, '', window.location.pathname + '#.com/view');
-            } catch (e) {
+        (function initHarnessGlobals() {
+            var isClosureWatch = window.location.search.indexOf('closure-watch=1') !== -1;
+            var skipCaptureHook = window.location.search.indexOf('no-capture-hook=1') !== -1;
+
+            // Ensure location matches ToyPlug.isEditPage() regexp: /(.com\/view|.com\/new)/
+            if (!window.location.href.match(/(.com\/view|.com\/new)/)) {
                 try {
-                    window.location.hash = '.com/view';
-                } catch (ignore) {}
-            }
-        }
-
-        // Global mocks expected by shadertoy-plugin.js and related modules
-        var gShaderToy = null;
-        window.gThemeName = 'dark';
-        window.gShaderID = 'test_shader_id';
-        window.getRealTime = function() {
-            return window.performance ? window.performance.now() : Date.now();
-        };
-
-        // Effect constructor mock
-        function Effect() {}
-        Effect.prototype.Paint = function(time, dt, fps) {
-            if (window.gShaderToy && window.gShaderToy.mEffect) {
-                window.gShaderToy.mEffect.Paint(time, dt, fps);
-            }
-        };
-        Effect.prototype.RequestFrame = function() {
-            if (window.gShaderToy && window.gShaderToy.mEffect) {
-                window.gShaderToy.mEffect.RequestFrame();
-            }
-        };
-        Effect.prototype.Resize = function(xres, yres) {};
-        Effect.prototype.ResizeBuffers = function(xres, yres) {};
-        Effect.prototype.SetSize = function(xres, yres) {};
-        window.Effect = Effect;
-
-        // EffectPass constructor mock
-        function EffectPass() {}
-        EffectPass.prototype.Paint = function() {};
-        EffectPass.prototype.Create = function() {};
-        window.EffectPass = EffectPass;
-
-        // ShaderToy constructor mock
-        function ShaderToy() {}
-        ShaderToy.prototype.ChangePass = function(id) {
-            this.mActiveDoc = id;
-            var tabs = document.querySelectorAll('#passTabs > .tab, [id^="tab"]');
-            tabs.forEach(function(t, idx) {
-                if (t.id === 'tab' + id || idx === id) {
-                    t.classList.add('selected');
-                } else {
-                    t.classList.remove('selected');
+                    history.replaceState(null, '', window.location.pathname + window.location.search + '#.com/view');
+                } catch (e) {
+                    try {
+                        window.location.hash = '.com/view';
+                    } catch (ignore) {}
                 }
-            });
-            if (typeof this._dispatch === 'function') {
-                this._dispatch('shadertoy:tabChange', { activeDoc: id });
             }
-        };
-        window.ShaderToy = ShaderToy;
+
+            if (!isClosureWatch) {
+                window.gThemeName = 'dark';
+                window.gShaderID = 'test_shader_id';
+            }
+            window.getRealTime = function() {
+                return window.performance ? window.performance.now() : Date.now();
+            };
+
+            // Effect constructor mock
+            function Effect() {}
+            Effect.prototype.Paint = function(time, dt, fps) {
+                if (window.gShaderToy && window.gShaderToy.mEffect) {
+                    window.gShaderToy.mEffect.Paint(time, dt, fps);
+                }
+            };
+            Effect.prototype.RequestFrame = function() {
+                if (window.gShaderToy && window.gShaderToy.mEffect) {
+                    window.gShaderToy.mEffect.RequestFrame();
+                }
+            };
+            Effect.prototype.Resize = function(xres, yres) {};
+            Effect.prototype.ResizeBuffers = function(xres, yres) {};
+            Effect.prototype.SetSize = function(xres, yres) {};
+            window.Effect = Effect;
+
+            // EffectPass constructor mock
+            function EffectPass() {}
+            EffectPass.prototype.Paint = function() {};
+            EffectPass.prototype.Create = function() {};
+            window.EffectPass = EffectPass;
+
+            // Simulate scripts[30] watch capture module in closure-watch mode
+            if (isClosureWatch && !skipCaptureHook) {
+                window.initWatchCapture = function(Ctor) {
+                    Ctor.prototype.initCaptureUI = function() {
+                        this.mCaptureInitialized = true;
+                    };
+                };
+            }
+
+            // ShaderToy constructor mock
+            function ShaderToy() {}
+            ShaderToy.prototype.ChangePass = function(id) {
+                this.mActiveDoc = id;
+                var tabs = document.querySelectorAll('#passTabs > .tab, [id^="tab"]');
+                tabs.forEach(function(t, idx) {
+                    if (t.id === 'tab' + id || idx === id) {
+                        t.classList.add('selected');
+                    } else {
+                        t.classList.remove('selected');
+                    }
+                });
+                if (typeof this._dispatch === 'function') {
+                    this._dispatch('shadertoy:tabChange', { activeDoc: id });
+                }
+            };
+
+            if (isClosureWatch) {
+                if (!skipCaptureHook && typeof window.initWatchCapture === 'function') {
+                    var captureBootstrap = window.initWatchCapture;
+                    delete window.initWatchCapture;
+                    captureBootstrap(ShaderToy);
+                }
+                window.__harnessPrivateShaderToyCtor = ShaderToy;
+            } else {
+                window.ShaderToy = ShaderToy;
+            }
+        })();
 
         // RequireJS mock for Monaco loader
         window.require = function(deps, cb) {
@@ -583,21 +608,26 @@
                         return false;
                     },
                     execCommand: function(cmd) {
-                        window.gShaderToy._dispatch('shadertoy:execCommand', { command: cmd });
+                        var stRef = window.gShaderToy || gShaderToy;
+                        stRef._dispatch('shadertoy:execCommand', { command: cmd });
                     },
                     focus: function() {},
                     refresh: function() {},
                     getDoc: function() {
-                        return window.gShaderToy.mPass[window.gShaderToy.mActiveDoc].mDocs;
+                        var stRef = window.gShaderToy || gShaderToy;
+                        return stRef.mPass[stRef.mActiveDoc].mDocs;
                     },
                     swapDoc: function(newDoc) {
-                        window.gShaderToy.mPass[window.gShaderToy.mActiveDoc].mDocs = newDoc;
+                        var stRef = window.gShaderToy || gShaderToy;
+                        stRef.mPass[stRef.mActiveDoc].mDocs = newDoc;
                     },
                     getValue: function() {
-                        return window.gShaderToy.mPass[window.gShaderToy.mActiveDoc].mDocs.getValue();
+                        var stRef = window.gShaderToy || gShaderToy;
+                        return stRef.mPass[stRef.mActiveDoc].mDocs.getValue();
                     },
                     setValue: function(val) {
-                        window.gShaderToy.mPass[window.gShaderToy.mActiveDoc].mDocs.setValue(val);
+                        var stRef = window.gShaderToy || gShaderToy;
+                        stRef.mPass[stRef.mActiveDoc].mDocs.setValue(val);
                     }
                 },
 
@@ -629,15 +659,17 @@
                         return this.mPaused;
                     },
                     RequestFrame: function() {
-                        window.gShaderToy._requestFrameCount++;
-                        window.gShaderToy.Render(false);
-                        window.gShaderToy._dispatch('shadertoy:requestFrame', {
-                            count: window.gShaderToy._requestFrameCount
+                        var stRef = window.gShaderToy || gShaderToy;
+                        stRef._requestFrameCount++;
+                        stRef.Render(false);
+                        stRef._dispatch('shadertoy:requestFrame', {
+                            count: stRef._requestFrameCount
                         });
                     },
                     Paint: function(time, dt, fps, x, y, z, w, force) {
-                        window.gShaderToy._paintCount++;
-                        window.gShaderToy._dispatch('shadertoy:paint', {
+                        var stRef = window.gShaderToy || gShaderToy;
+                        stRef._paintCount++;
+                        stRef._dispatch('shadertoy:paint', {
                             time: time,
                             dt: dt,
                             fps: fps,
@@ -645,7 +677,8 @@
                         });
                     },
                     Resize: function(xres, yres) {
-                        window.gShaderToy._dispatch('shadertoy:resize', {
+                        var stRef = window.gShaderToy || gShaderToy;
+                        stRef._dispatch('shadertoy:resize', {
                             width: xres,
                             height: yres
                         });
@@ -657,6 +690,14 @@
                         }
                     },
                     SetSize: function(xres, yres) {},
+                    SetMouse: function(posX, posY, oriX, oriY) {
+                        this._lastMouse = {
+                            posX: posX,
+                            posY: posY,
+                            oriX: oriX,
+                            oriY: oriY
+                        };
+                    },
                     DestroyPass: function(index) {
                         if (this.mPasses && this.mPasses.length > index) {
                             this.mPasses.splice(index, 1);
@@ -805,33 +846,47 @@
                 }
             };
 
-            Object.setPrototypeOf(gShaderToy, ShaderToy.prototype);
-            window.gShaderToy = gShaderToy;
-            try {
-                window['gShaderToy'] = gShaderToy;
-            } catch (ignore) {}
+            var isClosureWatch = window.location.search.indexOf('closure-watch=1') !== -1;
+            var ActiveShaderToyCtor = window.ShaderToy || window.__harnessPrivateShaderToyCtor;
+            delete window.__harnessPrivateShaderToyCtor;
+
+            if (ActiveShaderToyCtor && ActiveShaderToyCtor.prototype) {
+                Object.setPrototypeOf(gShaderToy, ActiveShaderToyCtor.prototype);
+            }
+
+            if (isClosureWatch) {
+                // Mirror watchInit(): instance stays private in IIFE and invokes initCaptureUI()
+                if (typeof gShaderToy.initCaptureUI === 'function') {
+                    gShaderToy.initCaptureUI();
+                }
+            } else {
+                window.gShaderToy = gShaderToy;
+                try {
+                    window['gShaderToy'] = gShaderToy;
+                } catch (ignore) {}
+            }
 
             // Wire up UI buttons
             var pauseBtn = document.getElementById('myPauseButton');
             if (pauseBtn) {
                 pauseBtn.addEventListener('click', function() {
-                    window.gShaderToy.pauseTime();
+                    gShaderToy.pauseTime();
                 });
             }
 
             var resetBtn = document.getElementById('myResetButton');
             if (resetBtn) {
                 resetBtn.addEventListener('click', function() {
-                    window.gShaderToy.resetTime();
+                    gShaderToy.resetTime();
                 });
             }
 
             var compileBtn = document.getElementById('compileButton');
             if (compileBtn) {
                 compileBtn.addEventListener('click', function() {
-                    window.gShaderToy.Render(true);
-                    if (typeof window.gShaderToy._dispatch === 'function') {
-                        window.gShaderToy._dispatch('shadertoy:compile');
+                    gShaderToy.Render(true);
+                    if (typeof gShaderToy._dispatch === 'function') {
+                        gShaderToy._dispatch('shadertoy:compile');
                     }
                     window.dispatchEvent(new CustomEvent('shadertoy:compile'));
                 });
@@ -860,28 +915,32 @@
                     if (isNaN(passId)) {
                         passId = index;
                     }
-                    window.gShaderToy.ChangePass(passId);
+                    var stRef = window.gShaderToy || gShaderToy;
+                    stRef.ChangePass(passId);
                 });
             });
 
             // Listen for simulation events dispatched from tests
             window.addEventListener('shadertoy:simulateTime', function(e) {
                 if (e.detail && typeof e.detail.time === 'number') {
-                    window.gShaderToy.SetTime(e.detail.time);
+                    var stRef = window.gShaderToy || gShaderToy;
+                    stRef.SetTime(e.detail.time);
                 }
             });
 
             window.addEventListener('shadertoy:simulatePause', function(e) {
+                var stRef = window.gShaderToy || gShaderToy;
                 var target = e.detail && typeof e.detail.paused === 'boolean'
                     ? e.detail.paused
-                    : !window.gShaderToy.mIsPaused;
-                if (window.gShaderToy.mIsPaused !== target) {
-                    window.gShaderToy.pauseTime();
+                    : !stRef.mIsPaused;
+                if (stRef.mIsPaused !== target) {
+                    stRef.pauseTime();
                 }
             });
 
             window.addEventListener('shadertoy:simulateRender', function() {
-                window.gShaderToy.Render(true);
+                var stRef = window.gShaderToy || gShaderToy;
+                stRef.Render(true);
             });
         })();
     </script>

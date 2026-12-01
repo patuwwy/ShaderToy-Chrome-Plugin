@@ -1,8 +1,9 @@
 ## ShaderToy extension changelog (major changes only):
 
-- 0.15.14 (01-12-2026)
-    - Fix `ReferenceError: gShaderToy is not defined` during initialization (`MouseUniforms`) and across editor/export/fork handlers by using `getShaderToy()` safely.
-    - Guard `window.ShaderToy.prototype.ChangePass` patching in the Monaco add-on when `window.ShaderToy` is undefined.
+- 0.16.0 (01-12-2026)
+    - Adapt extension to upstream Shadertoy.com architecture changes that moved `gShaderToy`, `ShaderToy`, `gShaderID`, `gThemeName`, and `iLoadShader` out of global `window` scope into closure-scoped inline IIFEs.
+    - Add `document_start` MAIN-world preload bridge (`shadertoy-preload.js`) to intercept Shadertoy's watch controller bootstrap (`initWatchCapture`) and restore `window.ShaderToy`, `window.gShaderToy`, `window.gShaderID`, `window.gThemeName`, and `window.iLoadShader` across Chrome and Firefox.
+    - Update `MouseUniforms`, shader import, and `ShaderDuplicator` (Fork) for Shadertoy's updated `Effect.SetMouse()` and async `Load()` APIs, and guard direct global accesses across core and add-on modules.
 
 - 0.15.13 (28-11-2026)
     - Fix time slider scrubbing, time loop wrap-around, and video recording time updates for Shadertoy's updated closure-based `Effect` API (`mEffect.SetTime()` and getter-only `mTf`) ([Issue #241](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/241)).
