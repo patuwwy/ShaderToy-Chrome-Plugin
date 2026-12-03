@@ -236,7 +236,7 @@ test.describe('Priority 3: Profile Page Tests', () => {
 <script>
     window.localStorage.setItem('STE-state', JSON.stringify({ alternateProfile: true }));
 </script>
-<script src="file://${require('path').resolve(__dirname, '../app/shadertoy-plugin-profile.js').replace(/\\/g, '/')}"></script>
+<script>${require('fs').readFileSync(require('path').resolve(__dirname, '../app/shadertoy-plugin-profile.js'), 'utf8')}</script>
 </body>
 </html>`
             });
