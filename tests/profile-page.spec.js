@@ -197,4 +197,54 @@ test.describe('Priority 3: Profile Page Tests', () => {
         // The polling loop in waitForShaders will detect the newly added row
         await expect(page.locator('.tiles-wrapper ul.list.public li.shader')).toHaveCount(1);
     });
+
+    test('groups by Status column when License column (e.g. CC-BY-NC-SA-4.0) is present', async({ page }) => {
+        const pageErrors = [];
+        page.on('pageerror', err => pageErrors.push(err.message));
+
+        await page.route('**/media/shaders/**', route => {
+            route.fulfill({
+                status: 200,
+                contentType: 'image/jpeg',
+                body: Buffer.from('')
+            });
+        });
+
+        await page.route('https://www.shadertoy.com/profile*', async route => {
+            await route.fulfill({
+                status: 200,
+                contentType: 'text/html',
+                body: `<!DOCTYPE html>
+<html>
+<head><title>ShaderToy Profile</title></head>
+<body>
+<div id="userData">User</div>
+<div id="divShaders">
+    <table>
+        <thead>
+            <tr>
+                <td></td><td></td><td>⇕ Name</td><td>⇕ Created</td><td>⇕ Status</td><td>⇕ License</td><td>Options</td><td>Options</td>
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td></td><td><a href="/view/lic1">Licensed Shader</a></td><td><a href="/view/lic1">Licensed Shader</a></td><td>2026-12-01</td><td>private</td><td>CC-BY-NC-SA-4.0</td><td>Delete</td><td>Export</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+<script>
+    window.localStorage.setItem('STE-state', JSON.stringify({ alternateProfile: true }));
+</script>
+<script src="file://${require('path').resolve(__dirname, '../app/shadertoy-plugin-profile.js').replace(/\\/g, '/')}"></script>
+</body>
+</html>`
+            });
+        });
+
+        await page.goto('https://www.shadertoy.com/profile');
+        await expect(page.locator('.tiles-wrapper ul.list.private li.shader')).toHaveCount(1);
+        await expect(page.locator('.tiles-wrapper ul.list[data-status="CC-BY-NC-SA-4.0"]')).toHaveCount(0);
+        expect(pageErrors).toEqual([]);
+    });
 });

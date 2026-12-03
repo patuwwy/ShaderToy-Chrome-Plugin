@@ -1,5 +1,9 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.2 (03-12-2026)
+    - Fix profile page `TilesView` grouping by detecting the `Status` column dynamically instead of assuming a fixed offset from the end (fixes grouping by License such as `CC-BY-NC-SA-4.0` / `MIT` after Shadertoy added the License column).
+    - Escape tile status CSS selectors with `CSS.escape()` in `ShaderTile.createHTML()` to prevent `SyntaxError` on statuses containing dots or special characters.
+
 - 0.16.1 (01-12-2026)
     - Fix **Paint calls** (`#ste-renderSpeed`) multiplier for Shadertoy's closure-based `Effect` loop by wrapping `mEffect.mPasses[i].Paint` directly (with fallback to `mEffect.Paint` / `Effect.prototype.Paint`).
 

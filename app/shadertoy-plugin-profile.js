@@ -161,6 +161,16 @@
          * @returns {ShaderTile[]}
          */
         getShaders() {
+            var headerCells = document.querySelectorAll('#divShaders tr:first-child th, #divShaders tr:first-child td'),
+                statusColIndex = -1;
+
+            for (var c = 0; c < headerCells.length; c++) {
+                if (headerCells[c].textContent.trim().toLowerCase().indexOf('status') !== -1) {
+                    statusColIndex = c;
+                    break;
+                }
+            }
+
             return helpers
                 .collectionToArray(
                     document.querySelectorAll('#divShaders tr + tr')
@@ -168,9 +178,10 @@
                 .map(function parseRow(tr) {
                     var linkElement = tr.querySelector('td + td a'),
                         link = linkElement.getAttribute('href'),
-                        status =
-                            tr.lastElementChild.previousElementSibling.previousElementSibling
-                                .textContent;
+                        statusCell = (statusColIndex !== -1 && tr.children[statusColIndex])
+                            ? tr.children[statusColIndex]
+                            : tr.lastElementChild.previousElementSibling.previousElementSibling,
+                        status = statusCell.textContent.trim();
 
                     return new ShaderTile(
                         {
@@ -237,8 +248,11 @@
          */
         createHTML() {
             var tile = document.createElement('li'),
+                escapedStatus = (typeof window.CSS !== 'undefined' && typeof window.CSS.escape === 'function')
+                    ? window.CSS.escape(this.shader.status)
+                    : String(this.shader.status).replace(/[^a-zA-Z0-9_-]/g, '\\$&'),
                 targetElement = this.tilesView.tilesWrapper.querySelector(
-                    '.list.' + this.shader.status
+                    '.list.' + escapedStatus
                 );
 
             if (!targetElement) {
