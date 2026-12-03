@@ -202,47 +202,22 @@ test.describe('Priority 3: Profile Page Tests', () => {
         const pageErrors = [];
         page.on('pageerror', err => pageErrors.push(err.message));
 
-        await page.route('**/media/shaders/**', route => {
-            route.fulfill({
-                status: 200,
-                contentType: 'image/jpeg',
-                body: Buffer.from('')
-            });
+        await setupProfilePage(page, { steState: { alternateProfile: true }, delayedTable: true });
+
+        await page.evaluate(() => {
+            const table = document.querySelector('#divShaders table');
+            table.innerHTML = `
+                <tbody>
+                    <tr>
+                        <td></td><td></td><td>⇕ Name</td><td>⇕ Created</td><td>⇕ Status</td><td>⇕ License</td><td>Options</td><td>Options</td>
+                    </tr>
+                    <tr>
+                        <td></td><td><a href="/view/lic1">Licensed Shader</a></td><td><a href="/view/lic1">Licensed Shader</a></td><td>2026-12-01</td><td>private</td><td>CC-BY-NC-SA-4.0</td><td>Delete</td><td>Export</td>
+                    </tr>
+                </tbody>
+            `;
         });
 
-        await page.route('https://www.shadertoy.com/profile*', async route => {
-            await route.fulfill({
-                status: 200,
-                contentType: 'text/html',
-                body: `<!DOCTYPE html>
-<html>
-<head><title>ShaderToy Profile</title></head>
-<body>
-<div id="userData">User</div>
-<div id="divShaders">
-    <table>
-        <thead>
-            <tr>
-                <td></td><td></td><td>⇕ Name</td><td>⇕ Created</td><td>⇕ Status</td><td>⇕ License</td><td>Options</td><td>Options</td>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td></td><td><a href="/view/lic1">Licensed Shader</a></td><td><a href="/view/lic1">Licensed Shader</a></td><td>2026-12-01</td><td>private</td><td>CC-BY-NC-SA-4.0</td><td>Delete</td><td>Export</td>
-            </tr>
-        </tbody>
-    </table>
-</div>
-<script>
-    window.localStorage.setItem('STE-state', JSON.stringify({ alternateProfile: true }));
-</script>
-<script>${require('fs').readFileSync(require('path').resolve(__dirname, '../app/shadertoy-plugin-profile.js'), 'utf8')}</script>
-</body>
-</html>`
-            });
-        });
-
-        await page.goto('https://www.shadertoy.com/profile');
         await expect(page.locator('.tiles-wrapper ul.list.private li.shader')).toHaveCount(1);
         await expect(page.locator('.tiles-wrapper ul.list[data-status="CC-BY-NC-SA-4.0"]')).toHaveCount(0);
         expect(pageErrors).toEqual([]);
