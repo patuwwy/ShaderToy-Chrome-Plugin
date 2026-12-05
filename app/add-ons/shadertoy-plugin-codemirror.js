@@ -7,6 +7,9 @@
 //
 
 (function shadertoyPluginColorPicker() {
+    if (typeof CodeMirror === 'undefined') {
+        return;
+    }
     function hexToRgb(hex) {
         const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i;
         hex = hex.replace(shorthandRegex, function (m, r, g, b) {
@@ -258,6 +261,10 @@
         'for(int i=0;i<10;i++){}',
         */
     ];
+
+    if (typeof CodeMirror === 'undefined') {
+        return;
+    }
 
     CodeMirror.showHint = function (cm, getHints, options) {
         if (!getHints) return cm.showHint(options);

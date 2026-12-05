@@ -242,6 +242,9 @@ transform: translate(4px, calc(-100% - 4px));`;
 
 
 function commentCodeHighlighting() {
+    if (typeof CodeMirror !== 'function') {
+        return;
+    }
     commentsContents = document.querySelectorAll('#myComments .commentContent');
 
     if (commentsContents.length) {

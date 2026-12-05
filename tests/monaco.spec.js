@@ -177,4 +177,56 @@ test.describe('Monaco Editor Regression Tests', () => {
         const wasCompiled = await page.evaluate(() => Boolean(window.__compileEventTriggered));
         expect(wasCompiled).toBe(true);
     });
+
+    test('supports CodeMirror 6 mState and EditorView dispatch for loading and dirty tracking', async({ page }) => {
+        await page.evaluate(() => {
+            const st = window.gShaderToy;
+            let cm6Text = 'void mainImage(out vec4 c, in vec2 u) { c = vec4(0.25); }';
+            const makeState = (txt) => ({
+                doc: {
+                    length: txt.length,
+                    toString: () => txt
+                },
+                update: ({ changes }) => {
+                    const next = changes.insert;
+                    return { state: makeState(next) };
+                }
+            });
+
+            st.mActiveDoc = 0;
+            st.mPass[0] = {
+                mState: makeState(cm6Text),
+                mDirty: false,
+                mMonacoModel: null
+            };
+            st.mCodeEditor = {
+                state: st.mPass[0].mState,
+                dispatch: ({ changes }) => {
+                    cm6Text = changes.insert;
+                    st.mCodeEditor.state = makeState(cm6Text);
+                }
+            };
+        });
+
+        await page.locator('#editorManager .tab.monaco').click();
+        expect(await page.evaluate(() => window.ToyPlug.monaco.isMonacoSelected())).toBe(true);
+
+        const loadedText = await page.evaluate(() => window.ToyPlug.monaco.o_editor_monaco.getModel().getValue());
+        expect(loadedText).toContain('c = vec4(0.25)');
+
+        await page.evaluate(() => {
+            const model = window.ToyPlug.monaco.o_editor_monaco.getModel();
+            model.setValue('void mainImage(out vec4 c, in vec2 u) { c = vec4(0.75); }');
+        });
+
+        const synced = await page.evaluate(() => ({
+            mStateText: window.gShaderToy.mPass[0].mState.doc.toString(),
+            mDirty: window.gShaderToy.mPass[0].mDirty,
+            editorText: window.gShaderToy.mCodeEditor.state.doc.toString()
+        }));
+
+        expect(synced.mStateText).toContain('c = vec4(0.75)');
+        expect(synced.editorText).toContain('c = vec4(0.75)');
+        expect(synced.mDirty).toBe(true);
+    });
 });

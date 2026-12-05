@@ -211,7 +211,19 @@
             var st = window.gShaderToy;
             var shaderObj = Array.isArray(shaderPayload) ? shaderPayload[0] : shaderPayload;
             if (st && shaderObj && typeof st.Load === 'function') {
-                return st.Load(shaderObj, false);
+                var loadResult = st.Load(shaderObj, false);
+                if (loadResult && typeof loadResult.then === 'function') {
+                    return loadResult.then(function(res) {
+                        if (typeof st.CompileLoaded === 'function') {
+                            st.CompileLoaded();
+                        }
+                        return res;
+                    });
+                }
+                if (typeof st.CompileLoaded === 'function') {
+                    st.CompileLoaded();
+                }
+                return loadResult;
             }
             return undefined;
         };

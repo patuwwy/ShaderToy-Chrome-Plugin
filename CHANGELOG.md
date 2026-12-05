@@ -1,5 +1,10 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.3 (05-12-2026)
+    - Support Shadertoy's migration to CodeMirror 6 (`mPass[i].mState` and `EditorView`) in the Monaco add-on and `f_display_editor` (`#editor .cm-editor`), including `mDirty` sync for compilation.
+    - Guard legacy global `CodeMirror` references in `shadertoy-plugin-codemirror.js` and `shadertoy-plugin-bbcode.js` when CodeMirror 5 is absent.
+    - Fix Fork (`ShaderDuplicator`) and JSON Import compilation on `/new` by waiting for `mState === 1`, calling `CompileLoaded()` after `Load()`, and restoring metadata (`mInfo`, `#shaderTitle`, `#shaderDescription`, `#shaderTags`).
+
 - 0.16.2 (03-12-2026)
     - Fix profile page `TilesView` grouping by detecting the `Status` column dynamically instead of assuming a fixed offset from the end (fixes grouping by License such as `CC-BY-NC-SA-4.0` / `MIT` after Shadertoy added the License column).
     - Escape tile status CSS selectors with `CSS.escape()` in `ShaderTile.createHTML()` to prevent `SyntaxError` on statuses containing dots or special characters.

@@ -1484,11 +1484,26 @@
                                             }
                                         }
 
+                                        var afterImportLoad = function() {
+                                            if (
+                                                window.ToyPlug &&
+                                                window.ToyPlug.monaco &&
+                                                typeof window.ToyPlug.monaco.syncActiveDocToMonaco === 'function'
+                                            ) {
+                                                window.ToyPlug.monaco.syncActiveDocToMonaco();
+                                            }
+                                            if (typeof st.CompileLoaded === 'function') {
+                                                st.CompileLoaded();
+                                            }
+                                        };
+
                                         var loadRes = st.Load(JSON.parse(text));
-                                        if (loadRes && typeof loadRes.catch === 'function') {
-                                            loadRes.catch(function() {
+                                        if (loadRes && typeof loadRes.then === 'function') {
+                                            loadRes.then(afterImportLoad).catch(function() {
                                                 window.alert('Failed to load shader!');
                                             });
+                                        } else {
+                                            afterImportLoad();
                                         }
                                     } catch (error) {
                                         window.alert('Failed to load shader!');
@@ -1554,14 +1569,18 @@
                 a_editor_tabs[Number(monaco)].classList.add('selected');
             }
 
-            var o_cm = document.querySelector('#editor .CodeMirror');
+            var o_cm = document.querySelector('#editor .CodeMirror, #editor .cm-editor');
             var o_mo = document.querySelector('#editor .monaco-editor');
             if (o_cm) o_cm.style.display = 'none';
             if (o_mo) o_mo.style.display = 'none';
 
-            var o_target = document.querySelector(s_selector);
+            var o_target = monaco
+                ? (o_mo || document.querySelector(s_selector))
+                : (o_cm || document.querySelector(s_selector));
             if (o_target) {
-                o_target.style.display = 'block';
+                o_target.style.display = (!monaco && o_target.classList && o_target.classList.contains('cm-editor'))
+                    ? ''
+                    : 'block';
             }
 
             if (!monaco && st && st.mCodeEditor) {
@@ -2420,16 +2439,60 @@
             window.gIsMyShader = true;
 
             try {
+                var parsedShader = JSON.parse(storedShader);
                 var applyForkMetadata = function() {
                     window.localStorage.setItem(
                         LOCALSTORAGE_SHADER_FORK_KEYNAME,
                         ''
                     );
 
+                    var info = (parsedShader && parsedShader.info) ? parsedShader.info : null;
                     if (st.mInfo) {
                         st.mInfo.username = 'None';
                         st.mInfo.id = '-1';
+                        if (info) {
+                            if (typeof info.name === 'string') {
+                                st.mInfo.name = info.name;
+                            }
+                            if (typeof info.description === 'string') {
+                                st.mInfo.description = info.description;
+                            }
+                            if (Array.isArray(info.tags)) {
+                                st.mInfo.tags = info.tags.slice();
+                            }
+                        }
                     }
+
+                    if (info) {
+                        var titleEl = document.getElementById('shaderTitle');
+                        if (titleEl && typeof info.name === 'string') {
+                            if ('value' in titleEl) {
+                                titleEl.value = info.name;
+                            } else {
+                                titleEl.textContent = info.name;
+                            }
+                        }
+
+                        var descEl = document.getElementById('shaderDescription');
+                        if (descEl && typeof info.description === 'string') {
+                            if ('value' in descEl) {
+                                descEl.value = info.description;
+                            } else {
+                                descEl.textContent = info.description;
+                            }
+                        }
+
+                        var tagsEl = document.getElementById('shaderTags');
+                        if (tagsEl && Array.isArray(info.tags)) {
+                            var tagsText = info.tags.join(', ');
+                            if ('value' in tagsEl) {
+                                tagsEl.value = tagsText;
+                            } else {
+                                tagsEl.textContent = tagsText;
+                            }
+                        }
+                    }
+
                     if (typeof st.SetNeedSave === 'function') {
                         st.SetNeedSave(true);
                     } else {
@@ -2438,6 +2501,20 @@
 
                     if (document.getElementById('published')) {
                         document.getElementById('published').value = '0';
+                    }
+
+                    if (
+                        window.ToyPlug &&
+                        window.ToyPlug.monaco &&
+                        typeof window.ToyPlug.monaco.syncActiveDocToMonaco === 'function'
+                    ) {
+                        window.ToyPlug.monaco.syncActiveDocToMonaco();
+                    }
+
+                    if (typeof st.CompileLoaded === 'function') {
+                        st.CompileLoaded();
+                    } else if (typeof st.SetShaderFromEditor === 'function') {
+                        st.SetShaderFromEditor(false, true);
                     }
                 };
 
@@ -2462,14 +2539,27 @@
                         applyForkMetadata();
                     }, 50);
                 } else if (typeof st.Load === 'function') {
-                    setTimeout(function() {
-                        var loadRes = st.Load(JSON.parse(storedShader), false);
+                    var waitAttempts = 0;
+                    var runForkLoad = function() {
+                        var isReady =
+                            st.mEffect &&
+                            Array.isArray(st.mEffect.mPasses) &&
+                            st.mEffect.mPasses.length > 0 &&
+                            (typeof st.mState === 'undefined' || st.mState === 1);
+                        if (!isReady && waitAttempts < 100) {
+                            waitAttempts++;
+                            setTimeout(runForkLoad, 50);
+                            return;
+                        }
+
+                        var loadRes = st.Load(parsedShader, false);
                         if (loadRes && typeof loadRes.then === 'function') {
                             loadRes.then(applyForkMetadata);
                         } else {
                             applyForkMetadata();
                         }
-                    }, 100);
+                    };
+                    setTimeout(runForkLoad, 50);
                 }
             } catch (ignore) {}
         }

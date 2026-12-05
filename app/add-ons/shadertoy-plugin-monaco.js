@@ -43,6 +43,77 @@
             }
         },
 
+        getPassDocText: function(n_id) {
+            var st = window.gShaderToy;
+            if (!st || !st.mPass || !st.mPass[n_id]) {
+                return '';
+            }
+            var o_pass = st.mPass[n_id];
+            if (o_pass.mDocs && typeof o_pass.mDocs.getValue === 'function') {
+                return o_pass.mDocs.getValue();
+            }
+            if (
+                n_id === st.mActiveDoc &&
+                st.mCodeEditor &&
+                st.mCodeEditor.state &&
+                st.mCodeEditor.state.doc &&
+                typeof st.mCodeEditor.state.doc.toString === 'function'
+            ) {
+                return st.mCodeEditor.state.doc.toString();
+            }
+            if (o_pass.mState && o_pass.mState.doc && typeof o_pass.mState.doc.toString === 'function') {
+                return o_pass.mState.doc.toString();
+            }
+            return '';
+        },
+
+        setPassDocText: function(n_pass_id, s_code) {
+            var st = window.gShaderToy;
+            if (!st || !st.mPass || !st.mPass[n_pass_id]) {
+                return;
+            }
+            var o_pass = st.mPass[n_pass_id];
+            if (o_pass.mDocs && typeof o_pass.mDocs.getValue === 'function') {
+                if (o_pass.mDocs.getValue() !== s_code) {
+                    o_pass.mDocs.setValue(s_code);
+                    st.mNeedsSave = true;
+                }
+                if (st.mActiveDoc === n_pass_id && st.mCodeEditor && st.mCodeEditor.getValue && st.mCodeEditor.setValue) {
+                    if (st.mCodeEditor.getValue() !== s_code) {
+                        st.mCodeEditor.setValue(s_code);
+                    }
+                }
+                return;
+            }
+
+            if (
+                st.mActiveDoc === n_pass_id &&
+                st.mCodeEditor &&
+                st.mCodeEditor.state &&
+                st.mCodeEditor.state.doc &&
+                typeof st.mCodeEditor.dispatch === 'function'
+            ) {
+                var s_cur = st.mCodeEditor.state.doc.toString();
+                if (s_cur !== s_code) {
+                    st.mCodeEditor.dispatch({
+                        changes: { from: 0, to: s_cur.length, insert: s_code }
+                    });
+                    o_pass.mState = st.mCodeEditor.state;
+                    o_pass.mDirty = true;
+                    st.mNeedsSave = true;
+                }
+            } else if (o_pass.mState && o_pass.mState.doc && typeof o_pass.mState.update === 'function') {
+                var s_state_cur = o_pass.mState.doc.toString();
+                if (s_state_cur !== s_code) {
+                    o_pass.mState = o_pass.mState.update({
+                        changes: { from: 0, to: s_state_cur.length, insert: s_code }
+                    }).state;
+                    o_pass.mDirty = true;
+                    st.mNeedsSave = true;
+                }
+            }
+        },
+
         getOrCreateModelForPass: function(n_id) {
             if (!window.gShaderToy || !window.gShaderToy.mPass || !window.gShaderToy.mPass[n_id]) {
                 return null;
@@ -53,9 +124,7 @@
                 return o_pass.mMonacoModel;
             }
 
-            var s_initial_code = (o_pass.mDocs && typeof o_pass.mDocs.getValue === 'function')
-                ? o_pass.mDocs.getValue()
-                : '';
+            var s_initial_code = this.getPassDocText(n_id);
 
             var uri = window.monaco.Uri.parse('inmemory://shadertoy/pass_' + n_id + '.glsl');
             var existingModel = window.monaco.editor.getModel(uri);
@@ -79,22 +148,7 @@
                 return;
             }
 
-            var o_pass = window.gShaderToy.mPass[n_pass_id];
-            if (!o_pass.mDocs || typeof o_pass.mDocs.getValue !== 'function') {
-                return;
-            }
-
-            var s_code = o_model.getValue();
-            if (o_pass.mDocs.getValue() !== s_code) {
-                o_pass.mDocs.setValue(s_code);
-                window.gShaderToy.mNeedsSave = true;
-            }
-
-            if (window.gShaderToy.mActiveDoc === n_pass_id && window.gShaderToy.mCodeEditor && window.gShaderToy.mCodeEditor.getValue && window.gShaderToy.mCodeEditor.setValue) {
-                if (window.gShaderToy.mCodeEditor.getValue() !== s_code) {
-                    window.gShaderToy.mCodeEditor.setValue(s_code);
-                }
-            }
+            this.setPassDocText(n_pass_id, o_model.getValue());
         },
 
         syncPassDocToMonacoModel: function(n_pass_id) {
@@ -103,13 +157,9 @@
             }
 
             var o_pass = window.gShaderToy.mPass[n_pass_id];
-            if (!o_pass.mDocs || typeof o_pass.mDocs.getValue !== 'function') {
-                return;
-            }
-
             var o_model = o_pass.mMonacoModel;
             if (o_model && !o_model.isDisposed()) {
-                var s_code = o_pass.mDocs.getValue();
+                var s_code = this.getPassDocText(n_pass_id);
                 if (o_model.getValue() !== s_code) {
                     o_model.setValue(s_code);
                 }
@@ -162,6 +212,13 @@
         compileShader: function() {
             if (this.isMonacoSelected()) {
                 this.forceSyncMonacoToActiveDoc();
+                if (
+                    window.gShaderToy &&
+                    window.gShaderToy.mPass &&
+                    window.gShaderToy.mPass[window.gShaderToy.mActiveDoc]
+                ) {
+                    window.gShaderToy.mPass[window.gShaderToy.mActiveDoc].mDirty = true;
+                }
             }
             if (window.gShaderToy && typeof window.gShaderToy.SetShaderFromEditor === 'function') {
                 window.gShaderToy.SetShaderFromEditor(false, true);
@@ -2202,8 +2259,8 @@
             var o_common_img = document.querySelector("img[src='/img/common.png']");
             if (o_common_img && o_common_img.parentNode && o_common_img.parentNode.id) {
                 var n_common_id = parseInt(o_common_img.parentNode.id.replace(/\D/g, ''), 10);
-                if (!isNaN(n_common_id) && window.gShaderToy && window.gShaderToy.mActiveDoc !== n_common_id && window.gShaderToy.mPass && window.gShaderToy.mPass[n_common_id] && window.gShaderToy.mPass[n_common_id].mDocs) {
-                    s_common_code = window.gShaderToy.mPass[n_common_id].mDocs.getValue() + '\n';
+                if (!isNaN(n_common_id) && window.gShaderToy && window.gShaderToy.mActiveDoc !== n_common_id && window.gShaderToy.mPass && window.gShaderToy.mPass[n_common_id]) {
+                    s_common_code = self.getPassDocText(n_common_id) + '\n';
                 }
             }
 
