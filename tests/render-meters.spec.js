@@ -159,4 +159,36 @@ test.describe('GPU Render Meters Tests', () => {
         const updatedText = await metersContainer.locator('p').allTextContents();
         expect(updatedText).toEqual(['Buffer A: 1.20ms', 'Buffer B: 1.80ms', 'Image: 2.50ms']);
     });
+
+    test('Paint calls selector wraps Effect.prototype.Paint without throwing', async({ page }) => {
+        const result = await page.evaluate(() => {
+            const select = document.querySelector('#ste-renderSpeed');
+            select.value = '2';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+
+            window.Effect.prototype.Paint.call(window.gShaderToy.mEffect, 0.5, 0.016, 60, 0, 0, 0, 0, false);
+            return typeof window.Effect.prototype.Paint;
+        });
+
+        expect(result).toBe('function');
+    });
+
+    test('Paint calls selector multiplies closure-based mEffect.Paint when Effect.prototype.Paint is absent', async({ page }) => {
+        const callCount = await page.evaluate(() => {
+            let count = 0;
+            delete window.Effect.prototype.Paint;
+            window.gShaderToy.mEffect.Paint = function() {
+                count++;
+            };
+
+            const select = document.querySelector('#ste-renderSpeed');
+            select.value = '4';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+
+            window.gShaderToy.mEffect.Paint(0.5, 0.016, 60, 0, 0, 0, 0, false);
+            return count;
+        });
+
+        expect(callCount).toBe(4);
+    });
 });

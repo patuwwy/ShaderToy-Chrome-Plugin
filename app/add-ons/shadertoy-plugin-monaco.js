@@ -2509,7 +2509,7 @@
                         }
                         var isArrowLeft = e.key === 'ArrowLeft' || e.key === 'Left' || e.code === 'ArrowLeft';
                         var isArrowRight = e.key === 'ArrowRight' || e.key === 'Right' || e.code === 'ArrowRight';
-                        if (!e.shiftKey && (isArrowLeft || isArrowRight)) {
+                        if (self.isMonacoSelected() && !e.shiftKey && (isArrowLeft || isArrowRight)) {
                             var isMac = !!navigator.platform.match('Mac');
                             var isSwitchKey = (e.altKey && !e.ctrlKey && !e.metaKey) || (isMac && e.altKey && e.metaKey);
                             if (isSwitchKey) {

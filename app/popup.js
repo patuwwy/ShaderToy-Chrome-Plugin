@@ -1,5 +1,6 @@
 class Popup {
     constructor() {
+        this.bindExtensionEnabledInput();
         this.bindRenderModeSelect();
         this.bindAlternateProfileInput();
 
@@ -13,6 +14,10 @@ class Popup {
             },
             (response) => {
                 if (response) {
+                    var extEnabled = document.getElementById('input-extension-enabled');
+                    if (extEnabled) {
+                        extEnabled.checked = response.enabled !== false;
+                    }
                     var altProfile = document.getElementById('input-alternate-profile');
                     if (altProfile && typeof response.alternateProfile === 'boolean') {
                         altProfile.checked = response.alternateProfile;
@@ -36,6 +41,22 @@ class Popup {
         const versionEl = document.getElementById('version');
         if (versionEl) {
             versionEl.innerText = 'v' + chrome.runtime.getManifest().version;
+        }
+    }
+
+    /**
+     * Sets listener for extension enabled toggle.
+     */
+    bindExtensionEnabledInput() {
+        var el = document.getElementById('input-extension-enabled');
+        if (el) {
+            el.addEventListener('change', (event) => {
+                this.sendMessage({
+                    set: {
+                        enabled: event.target.checked
+                    }
+                });
+            });
         }
     }
 

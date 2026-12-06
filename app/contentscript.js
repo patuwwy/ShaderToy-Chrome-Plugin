@@ -47,6 +47,7 @@
         COMMON_FILENAME = 'shadertoy-plugin-common.js',
         STATE_STORAGE_KEY = 'STE-state',
         state = {
+            enabled: true,
             alternateProfile: false,
             renderMode: 'default'
         };
@@ -77,7 +78,12 @@
 
         if (storedState) {
             try {
-                state = JSON.parse(storedState);
+                state = {
+                    enabled: true,
+                    alternateProfile: false,
+                    renderMode: 'default',
+                    ...JSON.parse(storedState)
+                };
             } catch (_ignore) {}
         }
 
@@ -104,12 +110,18 @@
             {}
         );
 
+        state = newState;
+
         window.localStorage.setItem(
             STATE_STORAGE_KEY,
             JSON.stringify(newState)
         );
 
         onStateUpdate(changes);
+
+        if (Object.prototype.hasOwnProperty.call(changes, 'enabled')) {
+            window.location.reload();
+        }
     };
 
     const onStateUpdate = (changes) => {
@@ -260,6 +272,14 @@
             return;
         }
 
+        bindMessagesListener();
+        sendInitialMessage();
+        restoreState();
+
+        if (state.enabled === false) {
+            return;
+        }
+
         const sendMonacoAssets = () => {
             window.postMessage({
                 type: 'MonacoAssetsData', cfg: {
@@ -292,11 +312,6 @@
         initializeMonaco();
         initializeBBCode();
         initializeHomePage();
-
-        bindMessagesListener();
-        sendInitialMessage();
-
-        restoreState();
     }
 
     if (document.readyState === 'complete') {

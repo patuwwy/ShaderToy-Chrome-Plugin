@@ -15,7 +15,7 @@
         body {
             font-family: 'Quicksand', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             font-size: 13px;
-            min-width: 330px;
+            min-width: 380px;
             background: #080b12;
             color: #e2e8f0;
             border: 0;
@@ -23,7 +23,8 @@
             padding: 8px;
             margin: 0;
             position: relative;
-            overflow: hidden;
+            overflow-x: hidden;
+            overflow-y: auto;
             -webkit-font-smoothing: antialiased;
         }
 
@@ -237,7 +238,7 @@
             justify-content: center;
             align-items: center;
             gap: 8px;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
         }
 
         .support-section a {
@@ -316,6 +317,12 @@
     </div>
     <div class="wrapper">
         <section class="settings">
+            <ul>
+                <li title="Enable or disable the ShaderToy Enhanced extension">
+                    <label for="input-extension-enabled">Extension enabled</label>
+                    <input type="checkbox" id="input-extension-enabled" checked/>
+                </li>
+            </ul>
             <ul>
                 <li title="Shows shaders on Your page in a grid, with big previews">
                     <label for="input-alternate-profile">Alternative profile page</label>

@@ -1,6 +1,6 @@
 {
     "name": "shadertoy-unofficial-plugin",
-    "version": "0.16.3",
+    "version": "0.16.4",
     "description": "Browser extension for shadertoy.com with Chrome and Firefox builds",
     "scripts": {
         "test": "playwright test --project=chromium",

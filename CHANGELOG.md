@@ -1,5 +1,10 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.4 (07-12-2026)
+    - Add extension on/off toggle (`Extension enabled`) in popup and widen popup layout so Ko-fi/PayPal badges fit on one line.
+    - Fix `Alt + Left/Right` tab switching skipping a tab in the regular editor by guarding the Monaco shortcut with `isMonacoSelected()` ([Issue #243](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/243)).
+    - Guard `getParameters()` in `shadertoy-plugin-parameters.js` when `mPass[commonTabId].mDocs` is unavailable.
+
 - 0.16.3 (05-12-2026)
     - Support Shadertoy's migration to CodeMirror 6 (`mPass[i].mState` and `EditorView`) in the Monaco add-on and `f_display_editor` (`#editor .cm-editor`), including `mDirty` sync for compilation.
     - Guard legacy global `CodeMirror` references in `shadertoy-plugin-codemirror.js` and `shadertoy-plugin-bbcode.js` when CodeMirror 5 is absent.

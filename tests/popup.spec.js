@@ -38,6 +38,11 @@ test.describe('Extension Popup UI Tests', () => {
         const canvasBackdrop = page.locator('.shader-canvas');
         await expect(canvasBackdrop).toBeAttached();
 
+        // Extension enabled checkbox
+        const extEnabledCheckbox = page.locator('#input-extension-enabled');
+        await expect(extEnabledCheckbox).toBeAttached();
+        await expect(extEnabledCheckbox).toBeChecked();
+
         // Alternate profile page checkbox
         const altProfileCheckbox = page.locator('#input-alternate-profile');
         await expect(altProfileCheckbox).toBeAttached();

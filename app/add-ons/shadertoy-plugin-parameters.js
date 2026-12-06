@@ -11,7 +11,11 @@
 		const commonTabId = Number.parseInt(commonTabImg.parentNode.id[3]);
 
 		// get content of common tab
-		const content = window.gShaderToy.mPass[commonTabId].mDocs.getValue();
+		const pass = window.gShaderToy && window.gShaderToy.mPass && window.gShaderToy.mPass[commonTabId];
+		if (!pass || !pass.mDocs || typeof pass.mDocs.getValue !== "function") {
+			return {};
+		}
+		const content = pass.mDocs.getValue();
 
 		// get parameters from content
 		const match = content.match(
