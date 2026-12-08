@@ -206,33 +206,172 @@ test.describe('Resolution Multipliers and Rendering Mode Tests', () => {
         expect(frameAfterExit).toBe(frameBefore);
     });
 
-    test('Paint calls selector multiplies pass Paint invocations even when Effect.Paint is bypassed', async({ page }) => {
+    test('Paint calls selector repeats full multi-pass Effect.Paint cycle in order and increments mFrame (Issue #244)', async({ page }) => {
         const speedSelect = page.locator('#ste-renderSpeed');
         await expect(speedSelect).toBeAttached();
 
-        // Simulate modern Shadertoy where Effect.prototype.Paint is undefined and
-        // the render loop calls mPasses[i].Paint directly.
         await page.evaluate(() => {
             delete window.Effect.prototype.Paint;
-            window.__passPaintCount = 0;
-            window.gShaderToy.mEffect.mPasses[0].Paint = function() {
-                window.__passPaintCount++;
+            const mE = window.gShaderToy.mEffect;
+            window.__paintOrder = [];
+            window.__paintArgs = [];
+
+            mE.mPasses = [
+                {
+                    mType: 'buffer',
+                    mName: 'Buffer A',
+                    Paint: function() {
+                        window.__paintOrder.push('Buffer A');
+                    }
+                },
+                {
+                    mType: 'buffer',
+                    mName: 'Buffer B',
+                    Paint: function() {
+                        window.__paintOrder.push('Buffer B');
+                    }
+                },
+                {
+                    mType: 'image',
+                    mName: 'Image',
+                    Paint: function() {
+                        window.__paintOrder.push('Image');
+                    }
+                }
+            ];
+
+            const De = function(tSec, dtSec, fps, force) {
+                window.__paintArgs.push({ tSec: tSec, dtSec: dtSec, fps: fps, force: force });
+                for (let i = 0; i < mE.mPasses.length; i++) {
+                    mE.mPasses[i].Paint();
+                }
+                mE.mFrame++;
             };
+
+            mE.Paint = De;
+            mE.IsPlaying = function() {
+                return !mE.mPaused;
+            };
+            mE.RequestAnimationFrame = function(cb) {
+                window.__nextRafCb = cb;
+            };
+            window.__ae = function() {
+                mE.RequestAnimationFrame(window.__ae);
+                if (mE.IsPlaying() || mE.mForceFrame) {
+                    const wasForced = !mE.IsPlaying() && mE.mForceFrame;
+                    mE.mForceFrame = false;
+                    if (!wasForced) {
+                        mE.mTf += mE.mTf === 0 ? 0.05 : 16.6667;
+                    }
+                    De(mE.mTf / 1000, 1 / 60, 60, !mE.IsPlaying());
+                }
+            };
+
+            mE.mPaused = false;
+            mE.mFrame = 0;
+            mE.mTf = 0;
+            window.__ae();
+            window.__paintOrder = [];
+            window.__paintArgs = [];
+            mE.mFrame = 0;
+        });
+
+        await speedSelect.selectOption('4');
+
+        // First tick right after ResetTime (prevTf = 0 -> curTf = 0.05ms):
+        // must still pass dtSec === 1/60 to extra Paint calls, not 0.00005.
+        const firstAfterReset = await page.evaluate(() => {
+            window.__nextRafCb();
+            window.__paintOrder = [];
+            window.__paintArgs = [];
+            window.gShaderToy.mEffect.mFrame = 0;
+            window.gShaderToy.mEffect.mTf = 0;
+            window.__nextRafCb();
+            return {
+                order: window.__paintOrder.slice(),
+                args: window.__paintArgs.slice(),
+                mFrame: window.gShaderToy.mEffect.mFrame
+            };
+        });
+
+        expect(firstAfterReset.order).toEqual([
+            'Buffer A', 'Buffer B', 'Image',
+            'Buffer A', 'Buffer B', 'Image',
+            'Buffer A', 'Buffer B', 'Image',
+            'Buffer A', 'Buffer B', 'Image'
+        ]);
+        expect(firstAfterReset.mFrame).toBe(4);
+        for (const callArgs of firstAfterReset.args) {
+            expect(callArgs.dtSec).toBeCloseTo(1 / 60, 5);
+            expect(callArgs.fps).toBeGreaterThan(0);
+            expect(callArgs.force).toBe(false);
+        }
+
+        // Paused with mForceFrame = true: only 1 forced frame runs (no extra Paint calls)
+        const whenPausedForced = await page.evaluate(() => {
+            const mE = window.gShaderToy.mEffect;
+            mE.mPaused = true;
+            mE.mForceFrame = true;
+            window.__paintOrder = [];
+            window.__nextRafCb();
+            return window.__paintOrder.slice();
+        });
+        expect(whenPausedForced).toEqual(['Buffer A', 'Buffer B', 'Image']);
+
+        // Paused without mForceFrame: 0 Paint calls
+        const whenPaused = await page.evaluate(() => {
+            const mE = window.gShaderToy.mEffect;
+            mE.mPaused = true;
+            mE.mForceFrame = false;
+            window.__paintOrder = [];
+            window.__nextRafCb();
+            return window.__paintOrder.slice();
+        });
+        expect(whenPaused).toEqual([]);
+
+        // Unpause and switch back to 1
+        await page.evaluate(() => {
+            window.gShaderToy.mEffect.mPaused = false;
+        });
+        await speedSelect.selectOption('1');
+
+        const at1 = await page.evaluate(() => {
+            window.__nextRafCb();
+            window.__paintOrder = [];
+            window.gShaderToy.mEffect.mFrame = 0;
+            window.__nextRafCb();
+            return {
+                order: window.__paintOrder.slice(),
+                mFrame: window.gShaderToy.mEffect.mFrame
+            };
+        });
+        expect(at1.order).toEqual(['Buffer A', 'Buffer B', 'Image']);
+        expect(at1.mFrame).toBe(1);
+    });
+
+    test('Paint calls selector falls back to mEffect.Paint when RequestAnimationFrame is absent', async({ page }) => {
+        const speedSelect = page.locator('#ste-renderSpeed');
+        await expect(speedSelect).toBeAttached();
+
+        await page.evaluate(() => {
+            delete window.Effect.prototype.Paint;
+            window.gShaderToy.mEffect.RequestAnimationFrame = undefined;
+            window.gShaderToy._paintCount = 0;
         });
 
         await speedSelect.selectOption('4');
         await page.evaluate(() => {
-            window.gShaderToy.mEffect.mPasses[0].Paint();
+            window.gShaderToy.mEffect.Paint(0.1, 0.016, 60, 0, 0, 0, 0, false);
         });
-        const countAt4 = await page.evaluate(() => window.__passPaintCount);
+        const countAt4 = await page.evaluate(() => window.gShaderToy._paintCount);
         expect(countAt4).toBe(4);
 
         await speedSelect.selectOption('1');
         await page.evaluate(() => {
-            window.__passPaintCount = 0;
-            window.gShaderToy.mEffect.mPasses[0].Paint();
+            window.gShaderToy._paintCount = 0;
+            window.gShaderToy.mEffect.Paint(0.1, 0.016, 60, 0, 0, 0, 0, false);
         });
-        const countAt1 = await page.evaluate(() => window.__passPaintCount);
+        const countAt1 = await page.evaluate(() => window.gShaderToy._paintCount);
         expect(countAt1).toBe(1);
     });
 });

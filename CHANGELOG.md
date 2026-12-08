@@ -1,5 +1,9 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.5 (08-12-2026)
+    - Fix **Paint calls** (`#ste-renderSpeed`) regression in multi-pass shaders introduced in `0.16.1` ([Issue #244](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/244)).
+    - **Paint calls flow**: Hooks `mEffect.RequestAnimationFrame` so each animation frame runs the normal pass once followed by `N - 1` full `mEffect.Paint()` cycles while playing, preserving full multi-pass execution order, buffer ping-ponging, and `iFrame` increments (restores original `RequestAnimationFrame` when set back to `1`).
+
 - 0.16.4 (07-12-2026)
     - Add extension on/off toggle (`Extension enabled`) in popup and widen popup layout so Ko-fi/PayPal badges fit on one line.
     - Fix `Alt + Left/Right` tab switching skipping a tab in the regular editor by guarding the Monaco shortcut with `isMonacoSelected()` ([Issue #243](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/243)).

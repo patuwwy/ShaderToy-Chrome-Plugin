@@ -2083,28 +2083,57 @@
                 st = getShaderToy(),
                 mE = st && st.mEffect;
 
-            if (mE && Array.isArray(mE.mPasses)) {
-                let wrappedAnyPass = false;
-                for (let p = 0; p < mE.mPasses.length; p++) {
-                    const pass = mE.mPasses[p];
-                    if (pass && typeof pass.Paint === 'function') {
-                        if (!pass._steOrigSpeedPaint) {
-                            pass._steOrigSpeedPaint = pass.Paint;
-                        }
-                        const origPassPaint = pass._steOrigSpeedPaint;
-                        pass.Paint = function(...args) {
-                            let res;
-                            for (let i = 0; i < speedFactor; i++) {
-                                res = origPassPaint.apply(this, args);
-                            }
-                            return res;
-                        };
-                        wrappedAnyPass = true;
-                    }
+            if (mE && typeof mE.RequestAnimationFrame === 'function' && typeof mE.Paint === 'function') {
+                if (!mE._steOrigRAF) {
+                    mE._steOrigRAF = mE.RequestAnimationFrame;
                 }
-                if (wrappedAnyPass) {
+                mE._stePaintCalls = speedFactor;
+
+                if (speedFactor <= 1) {
+                    mE.RequestAnimationFrame = mE._steOrigRAF;
+                    mE._steRAFWrapped = false;
                     return;
                 }
+
+                if (!mE._steRAFWrapped) {
+                    mE._steRAFWrapped = true;
+                    const origRAF = mE._steOrigRAF;
+                    mE.RequestAnimationFrame = function(cb) {
+                        return origRAF.call(this, function wrappedPaintCallsTick() {
+                            const prevTf = mE.mTf;
+                            const wasPlaying = typeof mE.IsPlaying === 'function'
+                                ? mE.IsPlaying()
+                                : (typeof mE.IsPaused === 'function' ? !mE.IsPaused() : true);
+
+                            cb();
+
+                            const factor = mE._stePaintCalls || 1;
+                            if (factor <= 1 || !wasPlaying) {
+                                return;
+                            }
+                            if (self.ToyPlug && self.ToyPlug.isRecording && self.ToyPlug.isDeterministic) {
+                                return;
+                            }
+
+                            const curTf = mE.mTf;
+                            let dtSec = 1 / 60;
+                            if (typeof prevTf === 'number' && prevTf > 0 && typeof curTf === 'number' && curTf > prevTf) {
+                                dtSec = Math.max(1 / 240, Math.min((curTf - prevTf) / 1000, 0.5));
+                            }
+                            const fpsEl = document.getElementById('myFramerate');
+                            const parsedFps = fpsEl ? parseFloat(fpsEl.textContent) : NaN;
+                            const fps = (!isNaN(parsedFps) && parsedFps > 0)
+                                ? Math.max(1, Math.min(240, parsedFps))
+                                : 60;
+                            const tSec = (typeof curTf === 'number' ? curTf : 0) / 1000;
+
+                            for (let i = 1; i < factor; i++) {
+                                mE.Paint(tSec, dtSec, fps, false);
+                            }
+                        });
+                    };
+                }
+                return;
             }
 
             if (mE && typeof mE.Paint === 'function') {
