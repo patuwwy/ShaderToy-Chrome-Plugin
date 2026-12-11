@@ -58,6 +58,36 @@
         return SHADER_PREVIEW_LOCATION + id + SHADER_PREVIEW_EXTENSION;
     }
 
+    function getModernShaderRows() {
+        return document.querySelectorAll('#divShaders .shadersGridBody .shadersGridRow');
+    }
+
+    function getShaderRows() {
+        var modernRows = getModernShaderRows();
+        if (modernRows.length) {
+            return modernRows;
+        }
+        return document.querySelectorAll('#divShaders tr + tr');
+    }
+
+    function getShaderHeaderCells() {
+        var modernHeaders = document.querySelectorAll('#divShaders .shadersGridHead > *');
+        if (modernHeaders.length) {
+            return modernHeaders;
+        }
+        return document.querySelectorAll('#divShaders tr:first-child th, #divShaders tr:first-child td');
+    }
+
+    function getShaderLinkElement(row) {
+        if (!row) {
+            return null;
+        }
+        return row.querySelector('.tableCellName a') ||
+            row.querySelector('td + td a') ||
+            row.querySelector('a[href^="/view/"]') ||
+            row.querySelector('a');
+    }
+
     /**
      * Gets shader's preview image by id.
      *
@@ -79,13 +109,18 @@
             // Need to wait for user's shaders to load.
             // This is a hot fix.
             (function waitForShaders() {
+                if (getModernShaderRows().length) {
+                    return;
+                }
                 if (document.querySelectorAll('#divShaders tr + tr').length) {
                     this.rebuildList();
                 } else {
                     setTimeout(waitForShaders.bind(this), 200);
                 }
             }.call(this));
-            this.rebuildList();
+            if (!getModernShaderRows().length) {
+                this.rebuildList();
+            }
         }
         /**
          * Adds shaders list sorting on profile page.
@@ -94,6 +129,9 @@
          */
         rebuildList() {
             this.shadersListContainer = document.getElementById('divShaders');
+            if (!this.shadersListContainer) {
+                return;
+            }
             this.shadersTable = this.shadersListContainer.querySelector(
                 'table'
             );
@@ -108,8 +146,12 @@
                     return;
                 }
 
-                var link = row.querySelector('a'),
-                    id = link.getAttribute('href').substr(6),
+                var link = row.querySelector('a');
+                if (!link || !link.getAttribute('href')) {
+                    return;
+                }
+
+                var id = link.getAttribute('href').substr(6),
                     bigImg = createPreviewImageElementById(id);
 
                 bigImg.classList.add('bigPreview');
@@ -136,16 +178,17 @@
 
             divUser = document.querySelector('#content .divUser');
 
-            document
-                .getElementById('content')
-                .insertBefore(this.tilesWrapper, divUser);
+            var contentEl = document.getElementById('content');
+            if (!contentEl) {
+                return;
+            }
 
-            this.userShaders = this.getShaders();
+            contentEl.insertBefore(this.tilesWrapper, divUser);
 
             // Need to wait for user's shaders to load.
             // This is a hot fix.
             (function waitForShaders() {
-                if (document.querySelectorAll('#divShaders tr + tr').length) {
+                if (getShaderRows().length) {
                     this.userShaders = this.getShaders();
                     this.addSecondHeader();
                 } else {
@@ -161,7 +204,7 @@
          * @returns {ShaderTile[]}
          */
         getShaders() {
-            var headerCells = document.querySelectorAll('#divShaders tr:first-child th, #divShaders tr:first-child td'),
+            var headerCells = getShaderHeaderCells(),
                 statusColIndex = -1;
 
             for (var c = 0; c < headerCells.length; c++) {
@@ -172,22 +215,26 @@
             }
 
             return helpers
-                .collectionToArray(
-                    document.querySelectorAll('#divShaders tr + tr')
-                )
+                .collectionToArray(getShaderRows())
                 .map(function parseRow(tr) {
-                    var linkElement = tr.querySelector('td + td a'),
-                        link = linkElement.getAttribute('href'),
+                    var linkElement = getShaderLinkElement(tr);
+                    if (!linkElement || !linkElement.getAttribute('href')) {
+                        return null;
+                    }
+
+                    var link = linkElement.getAttribute('href'),
                         statusCell = (statusColIndex !== -1 && tr.children[statusColIndex])
                             ? tr.children[statusColIndex]
-                            : tr.lastElementChild.previousElementSibling.previousElementSibling,
-                        status = statusCell.textContent.trim();
+                            : (tr.lastElementChild && tr.lastElementChild.previousElementSibling
+                                ? tr.lastElementChild.previousElementSibling.previousElementSibling
+                                : null),
+                        status = statusCell ? statusCell.textContent.trim() : 'unknown';
 
                     return new ShaderTile(
                         {
                             id: link.replace('/view/', ''),
                             link: link,
-                            title: linkElement.textContent,
+                            title: linkElement.textContent.trim(),
                             statusOrginal: status,
                             status: status
                                 .replace(/(\s+|\+)/g, '')
@@ -195,7 +242,8 @@
                         },
                         this
                     );
-                }, this);
+                }, this)
+                .filter(Boolean);
         }
         /**
          * Adds header with links to shaders' groups.
@@ -296,6 +344,10 @@
             var me = this,
                 section = document.getElementById('userData');
 
+            if (!section) {
+                return;
+            }
+
             me.button = document.createElement('div');
             me.button.classList.add('formButtonSmall');
             me.button.classList.add('formButton-extension');
@@ -315,14 +367,13 @@
 
                 this.textContent = me.loadingCaption;
                 ids = helpers
-                    .collectionToArray(
-                        document.querySelectorAll('#divShaders tr + tr')
-                    )
+                    .collectionToArray(getShaderRows())
                     .map(function getShaderIdFromURL(tr) {
-                        var linkElement = tr.querySelector('a'),
-                            link = linkElement.getAttribute('href');
-                        return link.replace('/view/', '');
-                    }, this);
+                        var linkElement = getShaderLinkElement(tr),
+                            link = linkElement ? linkElement.getAttribute('href') : '';
+                        return link ? link.replace('/view/', '') : '';
+                    }, this)
+                    .filter(Boolean);
                 me.numShaders = ids.length;
 
                 if (ids.length > 0) {

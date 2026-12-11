@@ -1,5 +1,10 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.6 (11-12-2026)
+    - Fix missing plugin controls and console errors caused by Shadertoy.com's DOM/CSS refactor ([Issue #245](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/245)).
+    - Update selectors across core, add-ons (Parameters, Monaco, BBCode), `RecentShaders`, CSS, and theme detection (`data-theme`) to support Shadertoy's updated IDs/classes (`.blockPlayer`, `.blockEditor`, `#sPlayer`, `#sViewport`, `#sTime`, `#sFramerate`, `#sPause`, `#sTitle`, `#sTags`, `#sDescription`, `#sCompile`, `#sCommentText`, and `#sPlayer + div` layout) with backwards-compatible fallbacks.
+    - Fix `/profile/?show=shaders` (`TilesView` alternate tiles view and `DOWNLOAD ALL SHADERS`) for Shadertoy's migration from `<table>` to CSS Grid (`#shadersTable.shadersGrid`).
+
 - 0.16.5 (08-12-2026)
     - Fix **Paint calls** (`#ste-renderSpeed`) regression in multi-pass shaders introduced in `0.16.1` ([Issue #244](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/244)).
     - **Paint calls flow**: Hooks `mEffect.RequestAnimationFrame` so each animation frame runs the normal pass once followed by `N - 1` full `mEffect.Paint()` cycles while playing, preserving full multi-pass execution order, buffer ping-ponging, and `iFrame` increments (restores original `RequestAnimationFrame` when set back to `1`).

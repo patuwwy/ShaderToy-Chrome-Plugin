@@ -223,7 +223,7 @@
             if (window.gShaderToy && typeof window.gShaderToy.SetShaderFromEditor === 'function') {
                 window.gShaderToy.SetShaderFromEditor(false, true);
             } else {
-                var o_compile_btn = document.querySelector('#compileButton');
+                var o_compile_btn = document.querySelector('#sCompile, #compileButton');
                 if (o_compile_btn) {
                     o_compile_btn.click();
                 }
@@ -2584,7 +2584,8 @@
                 var o_div_html_editor_choice = document.createElement('div');
                 o_div_html_editor_choice.innerHTML = s_html_editor_choice;
 
-                var o_block1 = document.querySelector('.block1');
+                var o_block1 = document.querySelector('.blockEditor, .block1') ||
+                    (document.getElementById('passManager') ? document.getElementById('passManager').parentElement : null);
                 if (o_block1) {
                     o_block1.insertBefore(o_div_html_editor_choice, o_block1.firstChild);
                 }

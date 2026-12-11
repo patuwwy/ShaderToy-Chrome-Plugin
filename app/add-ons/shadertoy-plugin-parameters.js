@@ -12,10 +12,17 @@
 
 		// get content of common tab
 		const pass = window.gShaderToy && window.gShaderToy.mPass && window.gShaderToy.mPass[commonTabId];
-		if (!pass || !pass.mDocs || typeof pass.mDocs.getValue !== "function") {
+		if (!pass) {
 			return {};
 		}
-		const content = pass.mDocs.getValue();
+		let content = '';
+		if (pass.mDocs && typeof pass.mDocs.getValue === 'function') {
+			content = pass.mDocs.getValue();
+		} else if (pass.mState && pass.mState.doc && typeof pass.mState.doc.toString === 'function') {
+			content = pass.mState.doc.toString();
+		} else {
+			return {};
+		}
 
 		// get parameters from content
 		const match = content.match(
@@ -59,7 +66,12 @@
 		}
 
 		if (params.canvas) {
-			const canvas = document.getElementById("demogl");
+			const canvas = document.getElementById('sViewport') ||
+				document.getElementById('demogl') ||
+				document.querySelector('.playerCanvas');
+			if (!canvas) {
+				return;
+			}
 			canvas.style.margin = "auto";
 
 			const xres = params.canvas.width;
@@ -69,7 +81,11 @@
 				return;
 			}
 
-			const mE = gShaderToy.mEffect;
+			const st = window.gShaderToy;
+			const mE = st && st.mEffect;
+			if (!mE || !mE.mCanvas) {
+				return;
+			}
 
 			mE.mCanvas.setAttribute('width', xres);
 			mE.mCanvas.setAttribute('height', yres);
@@ -98,15 +114,17 @@
 				} catch (e) {
 					console.warn('[ShaderToy Plugin] mEffect.SetSize error:', e);
 				}
-			} else if (typeof gShaderToy.resize === 'function') {
+			} else if (typeof st.resize === 'function') {
 				try {
-					gShaderToy.resize(xres, yres);
+					st.resize(xres, yres);
 				} catch (e) {
 					console.warn('[ShaderToy Plugin] gShaderToy.resize error:', e);
 				}
 			}
 
-			gShaderToy.iSetResolution(xres, yres);
+			if (typeof st.iSetResolution === 'function') {
+				st.iSetResolution(xres, yres);
+			}
 
 			canvas.style.aspectRatio = `${xres}/${yres}`;
 
@@ -125,8 +143,10 @@
 	setTimeout(evaluateParameters, 300);
 
 	// Refresh textures on compile
-	const compileButton = document.getElementById("compileButton");
-	compileButton.addEventListener("click", () => {
-		evaluateParameters();
-	});
+	const compileButton = document.getElementById('sCompile') || document.getElementById('compileButton');
+	if (compileButton) {
+		compileButton.addEventListener('click', () => {
+			evaluateParameters();
+		});
+	}
 })();

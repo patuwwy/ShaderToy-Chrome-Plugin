@@ -11,4 +11,5 @@ TODO.md
 node_modules/
 test-results/
 playwright-report/
+shadertoy-snapshots/
 

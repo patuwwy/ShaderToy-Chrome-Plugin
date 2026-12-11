@@ -22,16 +22,84 @@
          */
         LOCALSTORAGE_SHADER_FORK_KEYNAME = 'forkedShaderStorage',
         STATE_STORAGE_KEY = 'STE-state',
-        SHADER_PREVIEW_LOCATION = '/media/shaders/',
-        /**
-         * Stores references to ShaderToy HTML elements.
-         */
-        shaderToyElements = {
-            leftColumnContainer: document.querySelector('.container > .block0'),
-            shaderInfo: document.getElementById('shaderInfo'),
-            shaderPlayer: document.getElementById('player'),
-            shaderTags: document.getElementById('shaderTags'),
-            shaderDescription: document.getElementById('shaderDescription')
+        SHADER_PREVIEW_LOCATION = '/media/shaders/';
+
+    function getPlayerElement() {
+        return document.getElementById('sPlayer') || document.getElementById('player');
+    }
+
+    function getCanvasElement() {
+        return document.getElementById('sViewport') ||
+            document.getElementById('demogl') ||
+            document.querySelector('.playerCanvas');
+    }
+
+    function getShaderInfoElement() {
+        return document.getElementById('shaderInfo') || document.querySelector('#sPlayer + div');
+    }
+
+    function getLeftColumnContainer() {
+        var container = document.querySelector('.container > .blockPlayer') ||
+            document.querySelector('.container > .block0');
+        if (container) {
+            return container;
+        }
+        var playerEl = getPlayerElement();
+        return playerEl ? playerEl.parentElement : null;
+    }
+
+    function getTitleElement() {
+        return document.getElementById('sTitle') || document.getElementById('shaderTitle');
+    }
+
+    function getTagsElement() {
+        return document.getElementById('sTags') || document.getElementById('shaderTags');
+    }
+
+    function getDescriptionElement() {
+        return document.getElementById('sDescription') || document.getElementById('shaderDescription');
+    }
+
+    function getTimeElement() {
+        return document.getElementById('sTime') || document.getElementById('myTime');
+    }
+
+    function getFramerateElement() {
+        return document.getElementById('sFramerate') || document.getElementById('myFramerate');
+    }
+
+    function getPauseButtonElement() {
+        return document.getElementById('sPause') || document.getElementById('myPauseButton');
+    }
+
+    function getPublishContainer() {
+        var legacy = document.getElementById('shaderPublished');
+        if (legacy) {
+            return legacy;
+        }
+        var pub = document.getElementById('published');
+        return pub ? pub.parentElement : null;
+    }
+
+    function getElementTextOrValue(el) {
+        if (!el) {
+            return '';
+        }
+        if ('value' in el && typeof el.value === 'string') {
+            return el.value.trim();
+        }
+        return el.textContent ? el.textContent.trim() : '';
+    }
+
+    /**
+     * Stores references to ShaderToy HTML elements.
+     */
+    var shaderToyElements = {
+            leftColumnContainer: getLeftColumnContainer(),
+            shaderInfo: getShaderInfoElement(),
+            shaderPlayer: getPlayerElement(),
+            shaderTags: getTagsElement(),
+            shaderDescription: getDescriptionElement()
         },
         extensionElements = {},
         /**
@@ -214,18 +282,18 @@
             this.FULLSCREEN_MODE_CLASS = 'fullscreen-edit';
 
             /**
-             * Main Shadertoy canvas HTML id attribute.
-             *
-             * @type {string}
-             */
-            this.MAIN_SHADERTOY_DEMO_ID = 'demogl';
-
-            /**
              * Main Shadertoy canvas (shader holder).
              *
              * @type {HTMLElement}
              */
-            this.c = document.getElementById(this.MAIN_SHADERTOY_DEMO_ID);
+            this.c = getCanvasElement();
+
+            /**
+             * Main Shadertoy canvas HTML id attribute.
+             *
+             * @type {string}
+             */
+            this.MAIN_SHADERTOY_DEMO_ID = (this.c && this.c.id) ? this.c.id : 'sViewport';
 
             /**
              * Current Shadertoy demo canvas resolution divider.
@@ -317,10 +385,34 @@
                     extensionElements.controlsContainerFooter
                 );
 
-                shaderToyElements.leftColumnContainer.insertBefore(
-                    extensionElements.controlsContainer,
-                    shaderToyElements.shaderInfo
-                );
+                var leftColumn = shaderToyElements.leftColumnContainer || getLeftColumnContainer();
+                var legacyShaderInfo = document.getElementById('shaderInfo');
+                var modernShaderInfo = document.querySelector('#sPlayer + div');
+                var playerEl = shaderToyElements.shaderPlayer || getPlayerElement();
+
+                if (legacyShaderInfo && leftColumn) {
+                    leftColumn.insertBefore(
+                        extensionElements.controlsContainer,
+                        legacyShaderInfo
+                    );
+                } else if (modernShaderInfo) {
+                    // Prepend inside #sPlayer + div so Shadertoy's #sPlayer + div CSS rules keep matching
+                    modernShaderInfo.insertBefore(
+                        extensionElements.controlsContainer,
+                        modernShaderInfo.firstChild
+                    );
+                } else if (leftColumn) {
+                    if (playerEl && playerEl.parentNode === leftColumn) {
+                        leftColumn.insertBefore(
+                            extensionElements.controlsContainer,
+                            playerEl.nextSibling
+                        );
+                    } else {
+                        leftColumn.appendChild(extensionElements.controlsContainer);
+                    }
+                } else {
+                    return false;
+                }
 
                 return true;
             } catch (e) {
@@ -460,7 +552,7 @@
                 };
 
             function isCommentTextArea(target) {
-                return target && target.id === 'commentTextArea';
+                return Boolean(target && (target.id === 'sCommentText' || target.id === 'commentTextArea'));
             }
 
             function getSnapshot(target) {
@@ -566,7 +658,7 @@
 
                 var which = e.which,
                     code = e.code;
-                if (e.target.id === self.MAIN_SHADERTOY_DEMO_ID) {
+                if (e.target && (e.target === self.c || e.target.id === self.MAIN_SHADERTOY_DEMO_ID || e.target.id === 'sViewport' || e.target.id === 'demogl')) {
                     console.log(e);
                     // Alt (or Cmd) + ...
                     if (e.altKey || e.metaKey) {
@@ -639,7 +731,12 @@
         }
 
         setRenderMode(mode) {
-            this.c.style.imageRendering = mode;
+            if (!this.c) {
+                this.c = getCanvasElement();
+            }
+            if (this.c) {
+                this.c.style.imageRendering = mode;
+            }
         }
 
         takeScreenShot() {
@@ -669,8 +766,8 @@
                             bubbles: true,
                             cancelable: false
                         }),
-                        titleElem = document.getElementById('shaderTitle'),
-                        title = (titleElem && titleElem.value ? titleElem.value.trim() : '') ||
+                        titleElem = getTitleElement(),
+                        title = getElementTextOrValue(titleElem) ||
                             (st && st.mInfo && (st.mInfo.name || st.mInfo.id)) ||
                             'shadertoy',
                         safeTitle = title.replace(/[^a-zA-Z0-9_\-]/g, '_'),
@@ -705,7 +802,7 @@
             var st = getShaderToy();
             var canvas = (st && st.mEffect && st.mEffect.mCanvas) ||
                 (st && st.mEffect && st.mEffect.mGLContext && st.mEffect.mGLContext.canvas) ||
-                document.getElementById(this.MAIN_SHADERTOY_DEMO_ID) ||
+                getCanvasElement() ||
                 this.c;
 
             if (!canvas) {
@@ -909,7 +1006,7 @@
                     }
 
                     // Update Shadertoy native time display and plugin slider while paused for recording
-                    var myTimeEl = document.getElementById('myTime');
+                    var myTimeEl = getTimeElement();
                     if (myTimeEl) {
                         myTimeEl.textContent = (frameTimeMs / 1000).toFixed(2);
                     }
@@ -1118,8 +1215,8 @@
 
         downloadRecordingBlob(blob, ext, fps) {
             var st = getShaderToy(),
-                titleElem = document.getElementById('shaderTitle'),
-                title = (titleElem && titleElem.value ? titleElem.value.trim() : '') ||
+                titleElem = getTitleElement(),
+                title = getElementTextOrValue(titleElem) ||
                     (st && st.mInfo && (st.mInfo.name || st.mInfo.id)) ||
                     'shadertoy',
                 safeTitle = title.replace(/[^a-zA-Z0-9_\-]/g, '_'),
@@ -1209,7 +1306,7 @@
         showRecordingIndicator(fps) {
             this.removeRecordingIndicator();
 
-            var container = document.getElementById('player') || document.body,
+            var container = getPlayerElement() || document.body,
                 badge = document.createElement('div'),
                 dot = document.createElement('span'),
                 label = document.createElement('span'),
@@ -1266,7 +1363,7 @@
         }
 
         duplicateShader() {
-            var publishWrapper = document.getElementById('shaderPublished'),
+            var publishWrapper = getPublishContainer(),
                 duplicate = document.createElement('div');
 
             if (publishWrapper) {
@@ -1292,8 +1389,18 @@
                     ) {
                         st.mInfo.username = 'None';
                         st.mInfo.id = '-1';
-                        document.getElementById('published').value = '0';
-                        window.openSubmitShaderForm(false);
+                        var publishedEl = document.getElementById('published');
+                        if (publishedEl) {
+                            publishedEl.value = '0';
+                        }
+                        if (typeof window.openSubmitShaderForm === 'function') {
+                            window.openSubmitShaderForm(false);
+                        } else {
+                            var saveBtn = document.getElementById('saveButton');
+                            if (saveBtn) {
+                                saveBtn.click();
+                            }
+                        }
                     }
                 });
             }
@@ -1369,11 +1476,9 @@
                 // write access to the shader.
                 // Get the tags from the tag box, with a fallback to the
                 // ShaderToy info.
-                if (
-                    shaderToyElements.shaderTags &&
-                    shaderToyElements.shaderTags.value
-                ) {
-                    tags = shaderToyElements.shaderTags.value.split(/\s*,\s*/);
+                var tagsEl = shaderToyElements.shaderTags || getTagsElement();
+                if (tagsEl && tagsEl.value) {
+                    tags = tagsEl.value.split(/\s*,\s*/);
                 }
 
                 if (tags.length === 0) {
@@ -1387,11 +1492,9 @@
 
                 // Get the description from the textarea, with a fallback
                 // to the ShaderToy info
-                if (
-                    shaderToyElements.shaderDescription &&
-                    shaderToyElements.shaderDescription.value
-                ) {
-                    description = shaderToyElements.shaderDescription.value;
+                var descEl = shaderToyElements.shaderDescription || getDescriptionElement();
+                if (descEl && descEl.value) {
+                    description = descEl.value;
                 } else {
                     description = st.mInfo.description;
                 }
@@ -1428,7 +1531,8 @@
             } // onDownloadAsZipClick()
 
             // Put it down by the Fork button since it is a less-common function
-            if (shaderToyElements.shaderInfo) {
+            var shaderInfoEl = shaderToyElements.shaderInfo || getShaderInfoElement();
+            if (shaderInfoEl) {
                 let download = document.createElement('div');
 
                 download.classList.add(
@@ -1444,7 +1548,7 @@
         }
 
         uploadShader() {
-            var container = document.getElementById('shaderPublished'),
+            var container = getPublishContainer(),
                 upload = document.createElement('div');
 
             if (container) {
@@ -1713,7 +1817,7 @@
             return st.mIsPaused;
         }
 
-        var pauseBtn = document.getElementById('myPauseButton');
+        var pauseBtn = getPauseButtonElement();
         if (pauseBtn && pauseBtn.src) {
             return pauseBtn.src.indexOf('play.png') !== -1;
         }
@@ -2120,7 +2224,7 @@
                             if (typeof prevTf === 'number' && prevTf > 0 && typeof curTf === 'number' && curTf > prevTf) {
                                 dtSec = Math.max(1 / 240, Math.min((curTf - prevTf) / 1000, 0.5));
                             }
-                            const fpsEl = document.getElementById('myFramerate');
+                            const fpsEl = getFramerateElement();
                             const parsedFps = fpsEl ? parseFloat(fpsEl.textContent) : NaN;
                             const fps = (!isNaN(parsedFps) && parsedFps > 0)
                                 ? Math.max(1, Math.min(240, parsedFps))
@@ -2206,7 +2310,7 @@
                 return mE.mTime * 1000;
             }
 
-            var myTimeEl = document.getElementById('myTime');
+            var myTimeEl = getTimeElement();
             if (myTimeEl && myTimeEl.textContent) {
                 var parsedSec = parseFloat(myTimeEl.textContent);
                 if (!isNaN(parsedSec)) {
@@ -2362,7 +2466,7 @@
             } catch (ignore) {}
         }
 
-        var myTimeEl = document.getElementById('myTime');
+        var myTimeEl = getTimeElement();
         if (myTimeEl) {
             myTimeEl.textContent = (value / 1000).toFixed(2);
         }
@@ -2493,7 +2597,7 @@
                     }
 
                     if (info) {
-                        var titleEl = document.getElementById('shaderTitle');
+                        var titleEl = getTitleElement();
                         if (titleEl && typeof info.name === 'string') {
                             if ('value' in titleEl) {
                                 titleEl.value = info.name;
@@ -2502,7 +2606,7 @@
                             }
                         }
 
-                        var descEl = document.getElementById('shaderDescription');
+                        var descEl = getDescriptionElement();
                         if (descEl && typeof info.description === 'string') {
                             if ('value' in descEl) {
                                 descEl.value = info.description;
@@ -2511,7 +2615,7 @@
                             }
                         }
 
-                        var tagsEl = document.getElementById('shaderTags');
+                        var tagsEl = getTagsElement();
                         if (tagsEl && Array.isArray(info.tags)) {
                             var tagsText = info.tags.join(', ');
                             if ('value' in tagsEl) {
@@ -2769,9 +2873,11 @@
          * Updates sliders range on window resize.
          */
         onResize() {
-            var sizes = document
-                .getElementById('demogl')
-                .getBoundingClientRect();
+            var canvas = getCanvasElement();
+            if (!canvas) {
+                return;
+            }
+            var sizes = canvas.getBoundingClientRect();
 
             this.sliders.forEach(function(slider) {
                 slider.max = sizes[slider.getAttribute('data-size')];
@@ -2826,10 +2932,9 @@
          * Replaces urls if loaded.
          */
         makeDescriptionLinks() {
-            var SELECTOR = '#shaderDescription',
-                descriptionElement = document.querySelector(SELECTOR);
+            var descriptionElement = getDescriptionElement();
 
-            if (descriptionElement.tagName === 'TEXTAREA') {
+            if (!descriptionElement || descriptionElement.tagName === 'TEXTAREA') {
                 return;
             }
 
@@ -2961,8 +3066,9 @@
             extensionElements.renderMetersContainer = document.createElement('div');
             extensionElements.renderMetersContainer.classList.add('ste-rendering-meters');
 
-            if (shaderToyElements.shaderPlayer) {
-                shaderToyElements.shaderPlayer.appendChild(extensionElements.renderMetersContainer);
+            var playerEl = shaderToyElements.shaderPlayer || getPlayerElement();
+            if (playerEl) {
+                playerEl.appendChild(extensionElements.renderMetersContainer);
             }
 
             document.addEventListener('toyplug:renderTimersVisibility', e => {

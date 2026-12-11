@@ -115,7 +115,11 @@
         }
 
         addRecent() {
-            const titleElement = document.getElementById('shaderTitle');
+            const titleElement = document.getElementById('sTitle') || document.getElementById('shaderTitle');
+
+            if (!titleElement) {
+                return;
+            }
 
             this.recentShaders = this.recentShaders.filter(
                 (shader) => shader.id !== this.shaderID

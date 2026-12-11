@@ -222,4 +222,190 @@ test.describe('Priority 3: Profile Page Tests', () => {
         await expect(page.locator('.tiles-wrapper ul.list[data-status="CC-BY-NC-SA-4.0"]')).toHaveCount(0);
         expect(pageErrors).toEqual([]);
     });
+
+    test.describe('Modern Profile CSS Grid (#shadersTable.shadersGrid)', () => {
+        function buildModernProfileHtml() {
+            return `<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head><title>Shadertoy Profile</title></head>
+<body>
+    <div id="header">
+        <div id="headerBlock2">
+            <a href="/browse">Browse</a>
+        </div>
+    </div>
+    <div id="content">
+        <div class="divUser">
+            <div id="userData">
+                <div>Username: patu</div>
+            </div>
+            <div id="divShaders">
+                <div id="shadersTable" class="shadersGrid">
+                    <div class="shadersGridHead">
+                        <div class="shadersGridHeadCell"></div>
+                        <div class="shadersGridHeadCell"></div>
+                        <div class="shadersGridHeadCell shadersGridHeadSort">⇕ Name</div>
+                        <div class="shadersGridHeadCell shadersGridHeadSort">⇕ Created</div>
+                        <div class="shadersGridHeadCell shadersGridHeadSort">⇕ Modified</div>
+                        <div class="shadersGridHeadCell shadersGridHeadSort">⇕ Published</div>
+                        <div class="shadersGridHeadCell shadersGridHeadSort">⇕ Views</div>
+                        <div class="shadersGridHeadCell shadersGridHeadSort">⇕ Likes</div>
+                        <div class="shadersGridHeadCell shadersGridHeadSort">⇕ Comments</div>
+                        <div class="shadersGridHeadCell shadersGridHeadSort">⇕ Status</div>
+                        <div class="shadersGridHeadCell shadersGridHeadSort">⇕ License</div>
+                        <div class="shadersGridHeadCell">Delete</div>
+                        <div class="shadersGridHeadCell">Export</div>
+                    </div>
+                    <div class="shadersGridBody">
+                        <div class="shadersGridRow">
+                            <div class="shadersGridCell tableCellThumb"><a class="regular shaderThumbLink" href="/view/aaa111"></a></div>
+                            <div class="shadersGridCell"></div>
+                            <div class="shadersGridCell tableCellName"><a class="regular" href="/view/aaa111">Morph Bl</a></div>
+                            <div class="shadersGridCell">2025-11-01</div>
+                            <div class="shadersGridCell">2025-11-01</div>
+                            <div class="shadersGridCell"></div>
+                            <div class="shadersGridCell">0</div>
+                            <div class="shadersGridCell">0</div>
+                            <div class="shadersGridCell">0</div>
+                            <div class="shadersGridCell">private</div>
+                            <div class="shadersGridCell">CC-BY-NC-SA-4.0</div>
+                            <div class="shadersGridCell shadersGridCellAction"></div>
+                            <div class="shadersGridCell shadersGridCellAction"></div>
+                        </div>
+                        <div class="shadersGridRow">
+                            <div class="shadersGridCell tableCellThumb"><a class="regular shaderThumbLink" href="/view/bbb222"></a></div>
+                            <div class="shadersGridCell"></div>
+                            <div class="shadersGridCell tableCellName"><a class="regular" href="/view/bbb222">Blob Trap</a></div>
+                            <div class="shadersGridCell">2023-03-19</div>
+                            <div class="shadersGridCell">2023-03-19</div>
+                            <div class="shadersGridCell">2023-03-19</div>
+                            <div class="shadersGridCell">567</div>
+                            <div class="shadersGridCell">28</div>
+                            <div class="shadersGridCell">4</div>
+                            <div class="shadersGridCell">public + api</div>
+                            <div class="shadersGridCell">CC-BY-NC-SA-4.0</div>
+                            <div class="shadersGridCell shadersGridCellAction"></div>
+                            <div class="shadersGridCell shadersGridCellAction"></div>
+                        </div>
+                        <div class="shadersGridRow">
+                            <div class="shadersGridCell tableCellThumb"><a class="regular shaderThumbLink" href="/view/ccc333"></a></div>
+                            <div class="shadersGridCell"></div>
+                            <div class="shadersGridCell tableCellName"><a class="regular" href="/view/ccc333">Unlisted Study</a></div>
+                            <div class="shadersGridCell">2024-05-10</div>
+                            <div class="shadersGridCell">2024-05-10</div>
+                            <div class="shadersGridCell"></div>
+                            <div class="shadersGridCell">12</div>
+                            <div class="shadersGridCell">1</div>
+                            <div class="shadersGridCell">0</div>
+                            <div class="shadersGridCell">unlisted</div>
+                            <div class="shadersGridCell">CC-BY-NC-SA-4.0</div>
+                            <div class="shadersGridCell shadersGridCellAction"></div>
+                            <div class="shadersGridCell shadersGridCellAction"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>`;
+        }
+
+        async function setupModernProfilePage(page, steState) {
+            await page.addInitScript(state => {
+                window.localStorage.setItem('STE-state', JSON.stringify(state));
+            }, steState);
+
+            await page.route('**/media/shaders/**', route => {
+                route.fulfill({ status: 200, contentType: 'image/jpeg', body: Buffer.from('') });
+            });
+
+            await page.route('https://www.shadertoy.com/profile**', async route => {
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'text/html',
+                    body: buildModernProfileHtml()
+                });
+            });
+
+            await page.goto('https://www.shadertoy.com/profile/?show=shaders');
+            await page.addScriptTag({ path: SANITIZE_PATH });
+            await page.addScriptTag({ path: JSZIP_PATH });
+            await page.addScriptTag({ path: PLUGIN_PATH });
+            await page.addScriptTag({ path: COMMON_PATH });
+            await page.addScriptTag({ path: PROFILE_PATH });
+        }
+
+        test('alternateProfile: true groups CSS Grid shaders by Status using .tableCellName titles without duplicates', async({ page }) => {
+            const pageErrors = [];
+            page.on('pageerror', err => pageErrors.push(err.message));
+
+            await setupModernProfilePage(page, { alternateProfile: true });
+
+            await expect(page.locator('body')).toHaveClass(/alternate-profile/);
+            await expect(page.locator('.tiles-wrapper ul.list.private li.shader')).toHaveCount(1);
+            await expect(page.locator('.tiles-wrapper ul.list.private .shader-name')).toHaveText('Morph Bl');
+            await expect(page.locator('.tiles-wrapper ul.list.publicapi li.shader')).toHaveCount(1);
+            await expect(page.locator('.tiles-wrapper ul.list.publicapi .shader-name')).toHaveText('Blob Trap');
+            await expect(page.locator('.tiles-wrapper ul.list.unlisted li.shader')).toHaveCount(1);
+            await expect(page.locator('.tiles-wrapper ul.list.unlisted .shader-name')).toHaveText('Unlisted Study');
+            await expect(page.locator('.tiles-wrapper ul.list[data-status="CC-BY-NC-SA-4.0"]')).toHaveCount(0);
+
+            const headerBar = page.locator('.toyPlugHeader');
+            await expect(headerBar).toBeVisible();
+            await expect(headerBar.locator('a')).toHaveCount(4);
+            expect(pageErrors).toEqual([]);
+        });
+
+        test('ShaderDownload collects all shader IDs from CSS Grid rows and calls downloadJson', async({ page }) => {
+            let capturedPayload = '';
+
+            await page.route('https://www.shadertoy.com/shadertoy', async route => {
+                capturedPayload = route.request().postData() || '';
+                const mockResponse = [
+                    { info: { id: 'aaa111', username: 'patu', name: 'Morph Bl' } },
+                    { info: { id: 'bbb222', username: 'patu', name: 'Blob Trap' } },
+                    { info: { id: 'ccc333', username: 'patu', name: 'Unlisted Study' } }
+                ];
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify(mockResponse)
+                });
+            });
+
+            await setupModernProfilePage(page, { alternateProfile: false });
+
+            await page.evaluate(() => {
+                window.__downloadedJsonFilename = null;
+                window.__downloadedJsonPayload = null;
+                window.ToyPlug.common.downloadJson = function(filename, jsonStr) {
+                    window.__downloadedJsonFilename = filename;
+                    window.__downloadedJsonPayload = JSON.parse(jsonStr);
+                };
+            });
+
+            await page.locator('#userData .formButtonSmall.formButton-extension').click();
+            await page.waitForFunction(() => window.__downloadedJsonFilename !== null);
+
+            const decodedPayload = decodeURIComponent(capturedPayload);
+            expect(decodedPayload).toContain('aaa111');
+            expect(decodedPayload).toContain('bbb222');
+            expect(decodedPayload).toContain('ccc333');
+            expect(await page.evaluate(() => window.__downloadedJsonFilename)).toBe('patu.json');
+            expect(await page.evaluate(() => window.__downloadedJsonPayload.length)).toBe(3);
+        });
+
+        test('alternateProfile: false initializes cleanly on CSS Grid without duplicate .bigPreview images', async({ page }) => {
+            const pageErrors = [];
+            page.on('pageerror', err => pageErrors.push(err.message));
+
+            await setupModernProfilePage(page, { alternateProfile: false });
+
+            await expect(page.locator('body')).not.toHaveClass(/alternate-profile/);
+            await expect(page.locator('#divShaders .bigPreview')).toHaveCount(0);
+            await expect(page.locator('#userData .formButtonSmall.formButton-extension')).toHaveText('DOWNLOAD ALL SHADERS');
+            expect(pageErrors).toEqual([]);
+        });
+    });
 });

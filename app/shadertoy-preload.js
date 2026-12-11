@@ -40,6 +40,16 @@
 
             try {
                 if (typeof document !== 'undefined') {
+                    if (document.documentElement) {
+                        var dataTheme = (document.documentElement.getAttribute('data-theme') || '').toLowerCase();
+                        if (dataTheme === 'classic' || dataTheme === 'light') {
+                            return 'classic';
+                        }
+                        if (dataTheme === 'dark') {
+                            return 'dark';
+                        }
+                    }
+
                     var links = document.querySelectorAll('link[rel="stylesheet"]');
                     for (var i = 0; i < links.length; i++) {
                         var href = (links[i].getAttribute('href') || '').toLowerCase();

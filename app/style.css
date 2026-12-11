@@ -144,6 +144,22 @@ html {
     background-size: 100%;
 }
 
+#sPlayer {
+    position: relative;
+}
+
+#sPlayer + div > .toyplug-controls-container:first-child {
+    margin-top: 0;
+}
+
+#sPlayer + div .toyplug-controls-container input {
+    padding: 0;
+}
+
+#sPlayer + div .toyplug-controls-container #ste-renderSpeed {
+    min-width: 50px;
+}
+
 .toyplug-controls-container {
     margin-top: 10px;
     margin-bottom: 12px;
@@ -670,7 +686,8 @@ body.alternate-profile div#header {
 }
 
 #comments a.regular,
-#shaderDescription a.regular {
+#shaderDescription a.regular,
+#sDescription a.regular {
     font-weight: normal;
     text-decoration: underline;
 }
@@ -1540,7 +1557,8 @@ body div#header {
     background: var(--toyplug-primary-hover);
 }
 
-.fullscreen-edit .container .block1 {
+.fullscreen-edit .container .block1,
+.fullscreen-edit .container .blockEditor {
     grid-row: span 2;
     position: fixed;
     z-index: 10;

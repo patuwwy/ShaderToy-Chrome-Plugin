@@ -63,13 +63,13 @@ test.describe('Shadertoy Live Canary Tests', () => {
         }
 
         // 1. Asserts Shadertoy contract DOM elements exist
-        const player = page.locator('#player');
+        const player = page.locator('#sPlayer, #player');
         await expect(player).toBeAttached({ timeout: 15000 });
 
-        const myTime = page.locator('#myTime');
+        const myTime = page.locator('#sTime, #myTime');
         await expect(myTime).toBeAttached({ timeout: 15000 });
 
-        const shaderInfo = page.locator('#shaderInfo');
+        const shaderInfo = page.locator('#sPlayer + div, #shaderInfo');
         await expect(shaderInfo).toBeAttached({ timeout: 15000 });
 
         // 2. Asserts Shadertoy JS contract on window: window.gShaderToy and mEffect.RequestFrame

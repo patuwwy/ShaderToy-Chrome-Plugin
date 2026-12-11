@@ -111,14 +111,14 @@
         input.selectionStart = input.selectionEnd = start + b.open.length;
     }
     let popup;
-    let textarea;
+    let textArea;
     let button;
     const insertButtons = () => {
         popup = document.createElement('div');
         popup.style = `
 position: absolute;
 transform: translate(4px, calc(-100% - 4px));`;
-        textArea = document.getElementById('commentTextArea');
+        textArea = document.getElementById('sCommentText') || document.getElementById('commentTextArea');
 
         if (!textArea) {
             return;
