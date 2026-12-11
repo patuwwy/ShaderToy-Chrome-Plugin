@@ -1,5 +1,8 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.7 (12-12-2026)
+    - Fix **Paint calls** (`#ste-renderSpeed`) on closure-based `mEffect` when `RequestAnimationFrame` is absent by running `N - 1` extra `mEffect.Paint()` calls per animation frame.
+
 - 0.16.6 (11-12-2026)
     - Fix missing plugin controls and console errors caused by Shadertoy.com's DOM/CSS refactor ([Issue #245](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/245)).
     - Update selectors across core, add-ons (Parameters, Monaco, BBCode), `RecentShaders`, CSS, and theme detection (`data-theme`) to support Shadertoy's updated IDs/classes (`.blockPlayer`, `.blockEditor`, `#sPlayer`, `#sViewport`, `#sTime`, `#sFramerate`, `#sPause`, `#sTitle`, `#sTags`, `#sDescription`, `#sCompile`, `#sCommentText`, and `#sPlayer + div` layout) with backwards-compatible fallbacks.

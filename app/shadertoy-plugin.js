@@ -2245,11 +2245,51 @@
                     mE._steOrigPaint = mE.Paint;
                 }
                 const origPaint = mE._steOrigPaint;
+                mE._stePaintCalls = speedFactor;
+                mE._steDisablePaintLoop = false;
                 mE.Paint = function(...args) {
+                    mE._steDisablePaintLoop = true;
                     for (let i = 0; i < speedFactor; i++) {
                         origPaint.apply(this, args);
                     }
                 };
+
+                if (speedFactor <= 1) {
+                    if (mE._stePaintLoopId) {
+                        window.cancelAnimationFrame(mE._stePaintLoopId);
+                        mE._stePaintLoopId = null;
+                    }
+                    return;
+                }
+
+                if (!mE._stePaintLoopId && typeof mE.StartRendering === 'function') {
+                    const paintCallsLoop = () => {
+                        const factor = mE._stePaintCalls || 1;
+                        if (factor <= 1) {
+                            mE._stePaintLoopId = null;
+                            return;
+                        }
+                        if (mE._steDisablePaintLoop) {
+                            mE._stePaintLoopId = null;
+                            return;
+                        }
+                        const isPlaying = typeof mE.IsPaused === 'function' ? !mE.IsPaused() : true;
+                        if (isPlaying && !(self.ToyPlug && self.ToyPlug.isRecording && self.ToyPlug.isDeterministic)) {
+                            const tSec = self.getCurrentTime() / 1000;
+                            const fpsEl = getFramerateElement();
+                            const parsedFps = fpsEl ? parseFloat(fpsEl.textContent) : NaN;
+                            const fps = (!isNaN(parsedFps) && parsedFps > 0)
+                                ? Math.max(1, Math.min(240, parsedFps))
+                                : 60;
+                            const dtSec = 1 / fps;
+                            for (let i = 1; i < factor; i++) {
+                                origPaint.call(mE, tSec, dtSec, fps, false);
+                            }
+                        }
+                        mE._stePaintLoopId = window.requestAnimationFrame(paintCallsLoop);
+                    };
+                    mE._stePaintLoopId = window.requestAnimationFrame(paintCallsLoop);
+                }
                 return;
             }
 
