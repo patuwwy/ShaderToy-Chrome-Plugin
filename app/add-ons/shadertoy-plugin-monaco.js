@@ -2447,8 +2447,13 @@
                 self.o_editor_monaco.addAction({
                     id: 'shadertoy-compile',
                     label: 'Compile Shader',
+                    precondition: 'editorTextFocus',
+                    keybindingContext: 'editorTextFocus',
                     keybindings: a_compile_keys,
                     run: function() {
+                        if (!self.isMonacoSelected()) {
+                            return;
+                        }
                         self.compileShader();
                     }
                 });
@@ -2456,10 +2461,15 @@
                 self.o_editor_monaco.addAction({
                     id: 'shadertoy-save',
                     label: 'Save Shader',
+                    precondition: 'editorTextFocus',
+                    keybindingContext: 'editorTextFocus',
                     keybindings: [
                         window.monaco.KeyMod.CtrlCmd | window.monaco.KeyCode.KeyS
                     ],
                     run: function() {
+                        if (!self.isMonacoSelected()) {
+                            return;
+                        }
                         self.saveShader();
                     }
                 });
@@ -2478,8 +2488,13 @@
                 self.o_editor_monaco.addAction({
                     id: 'shadertoy-prev-pass-tab',
                     label: 'Previous Pass Tab',
+                    precondition: 'editorTextFocus',
+                    keybindingContext: 'editorTextFocus',
                     keybindings: a_prev_tab_keys,
                     run: function() {
+                        if (!self.isMonacoSelected()) {
+                            return;
+                        }
                         self.switchPassTab(-1);
                     }
                 });
@@ -2487,8 +2502,13 @@
                 self.o_editor_monaco.addAction({
                     id: 'shadertoy-next-pass-tab',
                     label: 'Next Pass Tab',
+                    precondition: 'editorTextFocus',
+                    keybindingContext: 'editorTextFocus',
                     keybindings: a_next_tab_keys,
                     run: function() {
+                        if (!self.isMonacoSelected()) {
+                            return;
+                        }
                         self.switchPassTab(1);
                     }
                 });
@@ -2509,11 +2529,12 @@
                         }
                         var isArrowLeft = e.key === 'ArrowLeft' || e.key === 'Left' || e.code === 'ArrowLeft';
                         var isArrowRight = e.key === 'ArrowRight' || e.key === 'Right' || e.code === 'ArrowRight';
-                        if (self.isMonacoSelected() && !e.shiftKey && (isArrowLeft || isArrowRight)) {
+                        if (!e.shiftKey && (isArrowLeft || isArrowRight)) {
                             var isMac = !!navigator.platform.match('Mac');
                             var isSwitchKey = (e.altKey && !e.ctrlKey && !e.metaKey) || (isMac && e.altKey && e.metaKey);
                             if (isSwitchKey) {
                                 e.preventDefault();
+                                e.stopPropagation();
                                 self.switchPassTab(isArrowLeft ? -1 : 1);
                             }
                         }

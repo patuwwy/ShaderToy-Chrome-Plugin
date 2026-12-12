@@ -1,5 +1,8 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.8 (13-12-2026)
+    - Fix `Alt + Left/Right` tab skipping in the regular editor ([Issue #243](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/243)) by scoping Monaco `addAction()` keybindings to `editorTextFocus`, guarding `run()` with `isMonacoSelected()`, and stopping propagation on `.monaco-editor` keydown.
+
 - 0.16.7 (12-12-2026)
     - Fix **Paint calls** (`#ste-renderSpeed`) on closure-based `mEffect` when `RequestAnimationFrame` is absent by running `N - 1` extra `mEffect.Paint()` calls per animation frame.
 

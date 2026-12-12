@@ -229,4 +229,61 @@ test.describe('Monaco Editor Regression Tests', () => {
         expect(synced.editorText).toContain('c = vec4(0.75)');
         expect(synced.mDirty).toBe(true);
     });
+
+    test('Monaco Alt + Left / Alt + Right actions do not fire when regular editor is active (Issue #243)', async({ page }) => {
+        const nativeTab = page.locator('#editorManager .tab').first();
+        await nativeTab.click();
+        expect(await page.evaluate(() => window.ToyPlug.monaco.isMonacoSelected())).toBe(false);
+
+        await page.locator('#tab0').click();
+        expect(await page.evaluate(() => window.gShaderToy.mActiveDoc)).toBe(0);
+
+        const actionContexts = await page.evaluate(() => {
+            const ed = window.ToyPlug.monaco.o_editor_monaco;
+            const ids = ['shadertoy-compile', 'shadertoy-save', 'shadertoy-prev-pass-tab', 'shadertoy-next-pass-tab'];
+            return ids.map(id => {
+                const action = ed && typeof ed.getAction === 'function' ? ed.getAction(id) : null;
+                return action ? { id, precondition: action.precondition, keybindingContext: action.keybindingContext } : null;
+            });
+        });
+
+        expect(actionContexts).toEqual([
+            { id: 'shadertoy-compile', precondition: 'editorTextFocus', keybindingContext: 'editorTextFocus' },
+            { id: 'shadertoy-save', precondition: 'editorTextFocus', keybindingContext: 'editorTextFocus' },
+            { id: 'shadertoy-prev-pass-tab', precondition: 'editorTextFocus', keybindingContext: 'editorTextFocus' },
+            { id: 'shadertoy-next-pass-tab', precondition: 'editorTextFocus', keybindingContext: 'editorTextFocus' }
+        ]);
+
+        const actionsRan = await page.evaluate(async() => {
+            const ed = window.ToyPlug.monaco.o_editor_monaco;
+            const nextAction = ed && typeof ed.getAction === 'function' ? ed.getAction('shadertoy-next-pass-tab') : null;
+            const prevAction = ed && typeof ed.getAction === 'function' ? ed.getAction('shadertoy-prev-pass-tab') : null;
+            if (!nextAction || !prevAction) {
+                return false;
+            }
+            await nextAction.run();
+            const afterNext = window.gShaderToy.mActiveDoc;
+            await prevAction.run();
+            const afterPrev = window.gShaderToy.mActiveDoc;
+            return { afterNext, afterPrev };
+        });
+
+        expect(actionsRan).toEqual({ afterNext: 0, afterPrev: 0 });
+
+        await page.locator('#editorManager .tab.monaco').click();
+        expect(await page.evaluate(() => window.ToyPlug.monaco.isMonacoSelected())).toBe(true);
+
+        const monacoNextRan = await page.evaluate(async() => {
+            const ed = window.ToyPlug.monaco.o_editor_monaco;
+            const nextAction = ed && typeof ed.getAction === 'function' ? ed.getAction('shadertoy-next-pass-tab') : null;
+            if (!nextAction) {
+                return false;
+            }
+            await nextAction.run();
+            return true;
+        });
+
+        expect(monacoNextRan).toBe(true);
+        expect(await page.evaluate(() => window.gShaderToy.mActiveDoc)).toBe(1);
+    });
 });

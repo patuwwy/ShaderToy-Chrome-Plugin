@@ -156,6 +156,7 @@
                             el.className = 'monaco-editor';
                             container.appendChild(el);
                         }
+                        var actions = {};
                         return {
                             layout: function() {},
                             focus: function() {},
@@ -176,7 +177,14 @@
                                 }
                             },
                             addCommand: function(key, handler) {},
-                            addAction: function(action) {},
+                            addAction: function(action) {
+                                if (action && action.id) {
+                                    actions[action.id] = action;
+                                }
+                            },
+                            getAction: function(id) {
+                                return actions[id] || null;
+                            },
                             onDidChangeModelContent: function(cb) {},
                             saveViewState: function() {
                                 return {};
