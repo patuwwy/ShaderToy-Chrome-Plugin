@@ -1751,3 +1751,342 @@ select.ste-record-fps-select:disabled {
         box-shadow: 0 0 10px rgba(244, 67, 54, 0.9);
     }
 }
+
+/* Monaco Inline Widgets */
+.monaco-editor .ste-monaco-widget-slot {
+    display: inline-block;
+    vertical-align: middle;
+    font-size: 0;
+    line-height: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.monaco-editor .ste-monaco-widget-slot-color {
+    width: 18px;
+}
+
+.monaco-editor .ste-monaco-widget-slot-slider {
+    width: 87px;
+}
+
+.monaco-editor .ste-monaco-widget-slot-checkbox {
+    width: 20px;
+}
+
+.ste-monaco-inline-widget {
+    box-sizing: border-box;
+    z-index: 5;
+    pointer-events: auto;
+}
+
+.ste-monaco-inline-widget-inner {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 100%;
+    box-sizing: border-box;
+}
+
+.ste-monaco-inline-widget-color {
+    width: 18px;
+}
+
+.ste-monaco-inline-widget-color .ste-monaco-inline-widget-inner {
+    justify-content: flex-start;
+}
+
+.ste-monaco-inline-widget-slider {
+    width: 87px;
+}
+
+.ste-monaco-inline-widget-slider .ste-monaco-inline-widget-inner {
+    justify-content: center;
+}
+
+.ste-monaco-inline-widget-checkbox {
+    width: 20px;
+}
+
+.ste-monaco-inline-widget-checkbox .ste-monaco-inline-widget-inner {
+    justify-content: flex-start;
+}
+
+.ste-monaco-inline-widget .ste-color-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    padding: 0;
+    margin: 0 4px 0 0;
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--line-strong, rgba(255, 255, 255, 0.45));
+    box-sizing: border-box;
+    vertical-align: middle;
+    cursor: pointer;
+    border-radius: 2px;
+    appearance: none;
+    -webkit-appearance: none;
+    font: inherit;
+    line-height: 0;
+}
+
+body.ste-classic .ste-monaco-inline-widget .ste-color-swatch,
+html[data-theme='classic'] .ste-monaco-inline-widget .ste-color-swatch {
+    border-color: var(--line-strong, rgba(0, 0, 0, 0.35));
+}
+
+.ste-monaco-inline-widget .ste-inline-slider {
+    width: 75px;
+    min-width: 75px;
+    height: 12px;
+    margin: 0 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    vertical-align: middle;
+    cursor: ew-resize;
+    box-sizing: border-box;
+}
+
+.ste-monaco-inline-widget .ste-inline-checkbox {
+    width: 14px;
+    height: 14px;
+    min-width: 14px;
+    margin: 0 6px 0 0;
+    padding: 0;
+    vertical-align: middle;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+/* Monaco Inline Color Picker Popup */
+.ste-color-picker {
+    position: fixed;
+    z-index: 10000;
+    width: 320px;
+    max-width: calc(100vw - 16px);
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+    background: #2c2c2c;
+    color: #fff;
+    font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.ste-color-picker-sv {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    cursor: crosshair;
+    touch-action: none;
+}
+
+.ste-color-picker-sv-white,
+.ste-color-picker-sv-black {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.ste-color-picker-sv-white {
+    background: linear-gradient(to right, #fff, rgba(255, 255, 255, 0));
+}
+
+.ste-color-picker-sv-black {
+    background: linear-gradient(to top, #000, rgba(0, 0, 0, 0));
+}
+
+.ste-color-picker-sv-cursor,
+.ste-color-picker-hue-thumb {
+    position: absolute;
+    width: 16px;
+    height: 16px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    box-sizing: border-box;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+}
+
+.ste-color-picker-sv-cursor {
+    top: 0;
+    left: 0;
+}
+
+.ste-color-picker-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 12px 8px;
+}
+
+.ste-color-picker-eyedrop,
+.ste-color-picker-reset {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    cursor: pointer;
+}
+
+.ste-color-picker-eyedrop[hidden] {
+    display: none;
+}
+
+.ste-color-picker-eyedrop:hover,
+.ste-color-picker-reset:hover {
+    opacity: 0.8;
+}
+
+.ste-color-picker-preview {
+    flex: 0 0 auto;
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.ste-color-picker-hue {
+    position: relative;
+    flex: 1 1 auto;
+    height: 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    touch-action: none;
+}
+
+.ste-color-picker-hue-track {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(to right, #ff0000, #ffff00 17%, #00ff00 33%, #00ffff, #0000ff 67%, #ff00ff 83%, #ff0000);
+}
+
+.ste-color-picker-hue-thumb {
+    top: 50%;
+    left: 0;
+    width: 18px;
+    height: 18px;
+}
+
+.ste-color-picker-values {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px 8px;
+}
+
+.ste-color-picker-apply {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 12px 12px;
+}
+
+.ste-color-picker-apply-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    font-size: 12px;
+    color: #fff;
+    cursor: pointer;
+}
+
+.ste-color-picker-apply-mode {
+    box-sizing: border-box;
+    min-width: 88px;
+    padding: 6px 4px;
+    border: 1px solid #8a8a8a;
+    border-radius: 4px;
+    background: #1f1f1f;
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    line-height: normal;
+    cursor: pointer;
+}
+
+.ste-color-picker-fields {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 8px;
+    min-width: 0;
+}
+
+.ste-color-picker-field {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    margin: 0;
+    padding: 0 6px;
+    box-sizing: border-box;
+    border: 1px solid #8a8a8a;
+    border-radius: 4px;
+    background: #1f1f1f;
+    font-size: 12px;
+    color: #fff;
+}
+
+.ste-color-picker-field-tag {
+    flex: 0 0 auto;
+    color: #888;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.ste-color-picker-field input {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 6px 2px;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    text-align: center;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+.ste-color-picker-field input:focus {
+    outline: none;
+}
+
+.ste-color-picker-field:focus-within {
+    outline: 1px solid #fff;
+    outline-offset: 0;
+}
+
+.ste-color-picker-format {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 58px;
+    margin: 0;
+    padding: 6px 2px;
+    border: 1px solid #8a8a8a;
+    border-radius: 4px;
+    background: #1f1f1f;
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    line-height: normal;
+    cursor: pointer;
+}
+

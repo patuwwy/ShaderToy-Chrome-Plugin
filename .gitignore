@@ -12,4 +12,5 @@ node_modules/
 test-results/
 playwright-report/
 shadertoy-snapshots/
+debug.log
 

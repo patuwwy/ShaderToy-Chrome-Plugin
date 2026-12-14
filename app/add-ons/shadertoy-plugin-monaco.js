@@ -210,7 +210,12 @@
         },
 
         compileShader: function() {
+            var b_was_live = false;
             if (this.isMonacoSelected()) {
+                if (this.inlineWidgets && typeof this.inlineWidgets.isLiveEditActive === 'function' && this.inlineWidgets.isLiveEditActive()) {
+                    this.inlineWidgets.cancelLiveEdit();
+                    b_was_live = true;
+                }
                 this.forceSyncMonacoToActiveDoc();
                 if (
                     window.gShaderToy &&
@@ -221,7 +226,7 @@
                 }
             }
             if (window.gShaderToy && typeof window.gShaderToy.SetShaderFromEditor === 'function') {
-                window.gShaderToy.SetShaderFromEditor(false, true);
+                window.gShaderToy.SetShaderFromEditor(b_was_live, true);
             } else {
                 var o_compile_btn = document.querySelector('#sCompile, #compileButton');
                 if (o_compile_btn) {
@@ -2367,6 +2372,1528 @@
             };
         },
 
+        setupInlineWidgets: function(o_editor) {
+            if (
+                !o_editor ||
+                !window.monaco ||
+                !window.monaco.Range ||
+                !window.monaco.editor ||
+                !window.monaco.editor.ContentWidgetPositionPreference ||
+                !window.monaco.editor.PositionAffinity ||
+                typeof o_editor.deltaDecorations !== 'function' ||
+                typeof o_editor.addContentWidget !== 'function'
+            ) {
+                return null;
+            }
+
+            var self = this;
+            var MAX_INLINE_WIDGETS = 200;
+            var INLINE_WIDGET_RE = /(\/\*color(?:\s+transform\s*=\s*(none|gamma|srgb))?\s*\*\/\s*)vec3\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)|(\/\*slider(?:\s+min\s*=\s*(-?(?:\d+(?:\.\d+)?|\.\d+))\s+max\s*=\s*(-?(?:\d+(?:\.\d+)?|\.\d+)))?\s*\*\/\s*)(-?(?:\d+(?:\.\d+)?|\.\d+))|(\/\*checkbox\s*\*\/\s*)(true|false)/g;
+            var COMMENT_RE = {
+                float: /\/\*slider(?:\s+min\s*=\s*-?(?:\d+(?:\.\d+)?|\.\d+)\s+max\s*=\s*-?(?:\d+(?:\.\d+)?|\.\d+))?\s*\*\/\s*$/,
+                vec3: /\/\*color(?:\s+transform\s*=\s*(?:none|gamma|srgb))?\s*\*\/\s*$/,
+                bool: /\/\*checkbox\s*\*\/\s*$/
+            };
+            var VALUE_RE = {
+                float: /^-?(?:\d+(?:\.\d+)?|\.\d+)/,
+                vec3: /^vec3\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\)/,
+                bool: /^(?:true|false)/
+            };
+            var CONST_PREFIX_RE = /\bconst\s+(?:float|vec3|bool)\s+\w+\s*=\s*(?:\/\*[^*]*\*\/\s*)?$/;
+
+            var clamp01 = function(n_val) {
+                return Math.max(0, Math.min(1, n_val));
+            };
+
+            var normalizeTransform = function(s_transform) {
+                return s_transform === 'gamma' || s_transform === 'srgb' ? s_transform : 'none';
+            };
+
+            var linearToSrgbChannel = function(n_c) {
+                return n_c < 0.0031308 ? n_c * 12.92 : 1.055 * Math.pow(n_c, 1 / 2.4) - 0.055;
+            };
+
+            var srgbToLinearChannel = function(n_c) {
+                return n_c <= 0.04045 ? n_c / 12.92 : Math.pow((n_c + 0.055) / 1.055, 2.4);
+            };
+
+            var codeToDisplayRgb = function(a_rgb, s_transform) {
+                var s_mode = normalizeTransform(s_transform);
+                if (s_mode === 'gamma') {
+                    return [
+                        clamp01(Math.pow(a_rgb[0], 1 / 2.2)),
+                        clamp01(Math.pow(a_rgb[1], 1 / 2.2)),
+                        clamp01(Math.pow(a_rgb[2], 1 / 2.2))
+                    ];
+                }
+                if (s_mode === 'srgb') {
+                    return [
+                        clamp01(linearToSrgbChannel(a_rgb[0])),
+                        clamp01(linearToSrgbChannel(a_rgb[1])),
+                        clamp01(linearToSrgbChannel(a_rgb[2]))
+                    ];
+                }
+                return [clamp01(a_rgb[0]), clamp01(a_rgb[1]), clamp01(a_rgb[2])];
+            };
+
+            var displayToCodeRgb = function(a_rgb, s_transform) {
+                var s_mode = normalizeTransform(s_transform);
+                if (s_mode === 'gamma') {
+                    return [
+                        Math.pow(a_rgb[0], 2.2),
+                        Math.pow(a_rgb[1], 2.2),
+                        Math.pow(a_rgb[2], 2.2)
+                    ];
+                }
+                if (s_mode === 'srgb') {
+                    return [
+                        srgbToLinearChannel(a_rgb[0]),
+                        srgbToLinearChannel(a_rgb[1]),
+                        srgbToLinearChannel(a_rgb[2])
+                    ];
+                }
+                return [a_rgb[0], a_rgb[1], a_rgb[2]];
+            };
+
+            var channelToHex = function(n_val) {
+                return Math.max(0, Math.min(255, Math.round(parseFloat(n_val) * 255))).toString(16).padStart(2, '0');
+            };
+
+            var rgbToHex = function(a_rgb) {
+                return '#' + channelToHex(a_rgb[0]) + channelToHex(a_rgb[1]) + channelToHex(a_rgb[2]);
+            };
+
+            var hexToRgb = function(s_hex) {
+                return [
+                    parseInt(s_hex.slice(1, 3), 16) / 255,
+                    parseInt(s_hex.slice(3, 5), 16) / 255,
+                    parseInt(s_hex.slice(5, 7), 16) / 255
+                ];
+            };
+
+            var rgbToHsv = function(n_r, n_g, n_b) {
+                var n_max = Math.max(n_r, n_g, n_b);
+                var n_min = Math.min(n_r, n_g, n_b);
+                var n_d = n_max - n_min;
+                var n_h = 0;
+                if (n_d !== 0) {
+                    if (n_max === n_r) {
+                        n_h = ((n_g - n_b) / n_d + (n_g < n_b ? 6 : 0)) / 6;
+                    } else if (n_max === n_g) {
+                        n_h = ((n_b - n_r) / n_d + 2) / 6;
+                    } else {
+                        n_h = ((n_r - n_g) / n_d + 4) / 6;
+                    }
+                }
+                return [n_h, n_max === 0 ? 0 : n_d / n_max, n_max];
+            };
+
+            var hsvToRgb = function(n_h, n_s, n_v) {
+                var n_i = Math.floor(n_h * 6);
+                var n_f = n_h * 6 - n_i;
+                var n_p = n_v * (1 - n_s);
+                var n_q = n_v * (1 - n_f * n_s);
+                var n_t = n_v * (1 - (1 - n_f) * n_s);
+                switch (n_i % 6) {
+                    case 0:
+                        return [n_v, n_t, n_p];
+                    case 1:
+                        return [n_q, n_v, n_p];
+                    case 2:
+                        return [n_p, n_v, n_t];
+                    case 3:
+                        return [n_p, n_q, n_v];
+                    case 4:
+                        return [n_t, n_p, n_v];
+                    default:
+                        return [n_v, n_p, n_q];
+                }
+            };
+
+            var formatVec3 = function(a_rgb) {
+                return 'vec3(' + a_rgb[0].toFixed(3) + ', ' + a_rgb[1].toFixed(3) + ', ' + a_rgb[2].toFixed(3) + ')';
+            };
+
+            var formatColorComment = function(s_transform, s_existing_comment) {
+                var o_ws_match = s_existing_comment ? s_existing_comment.match(/\*\/(\s*)$/) : null;
+                var s_ws = o_ws_match ? o_ws_match[1] : '';
+                if (s_transform === 'gamma' || s_transform === 'srgb') {
+                    return '/*color transform=' + s_transform + '*/' + s_ws;
+                }
+                return '/*color*/' + s_ws;
+            };
+
+            var computeColorHex = function(s_r, s_g, s_b, s_transform) {
+                var a_raw = [clamp01(parseFloat(s_r)), clamp01(parseFloat(s_g)), clamp01(parseFloat(s_b))];
+                return rgbToHex(codeToDisplayRgb(a_raw, s_transform));
+            };
+
+            var formatSliderFloat = function(rawVal) {
+                var s_val = Number(rawVal).toFixed(6).replace(/\.?0+$/, '');
+                if (s_val === '-0' || s_val === '') {
+                    s_val = '0';
+                }
+                if (s_val.indexOf('.') < 0) {
+                    s_val += '.0';
+                }
+                return s_val;
+            };
+
+            var readVec3At = function(o_model, n_offset) {
+                if (!o_model || o_model.isDisposed()) {
+                    return null;
+                }
+                var s_doc = o_model.getValue();
+                var s_slice = s_doc.slice(n_offset, n_offset + 64);
+                var o_match = s_slice.match(VALUE_RE.vec3);
+                if (!o_match) {
+                    return null;
+                }
+                return {
+                    text: o_match[0],
+                    rgb: [
+                        clamp01(parseFloat(o_match[1])),
+                        clamp01(parseFloat(o_match[2])),
+                        clamp01(parseFloat(o_match[3]))
+                    ]
+                };
+            };
+
+            var readColorCommentBefore = function(o_model, n_offset) {
+                if (!o_model || o_model.isDisposed()) {
+                    return null;
+                }
+                var s_doc = o_model.getValue();
+                var n_start = Math.max(0, n_offset - 80);
+                var o_match = s_doc.slice(n_start, n_offset).match(COMMENT_RE.vec3);
+                if (!o_match) {
+                    return null;
+                }
+                return {
+                    from: n_offset - o_match[0].length,
+                    to: n_offset,
+                    text: o_match[0],
+                    transform: normalizeTransform(o_match[1])
+                };
+            };
+
+            var readSliderAt = function(o_model, n_offset) {
+                if (!o_model || o_model.isDisposed()) {
+                    return null;
+                }
+                var s_slice = o_model.getValue().slice(n_offset, n_offset + 64);
+                var o_match = s_slice.match(VALUE_RE.float);
+                return o_match ? { pos: n_offset, text: o_match[0] } : null;
+            };
+
+            var readCheckboxAt = function(o_model, n_offset) {
+                if (!o_model || o_model.isDisposed()) {
+                    return null;
+                }
+                var s_slice = o_model.getValue().slice(n_offset, n_offset + 5);
+                var o_match = s_slice.match(VALUE_RE.bool);
+                return o_match ? { pos: n_offset, text: o_match[0] } : null;
+            };
+
+            var o_active_picker = null;
+            var closeColorPicker = function() {
+                if (o_active_picker !== null) {
+                    var o_picker = o_active_picker;
+                    o_active_picker = null;
+                    o_picker.destroy();
+                }
+            };
+
+            var a_live_entries = [];
+            var n_live_counter = 0;
+            var b_in_gesture = false;
+            var b_committing = false;
+            var n_fallback_compile_timer = null;
+
+            var canUseLiveUniform = function() {
+                var st = window.gShaderToy;
+                if (!st || !st.mEffect) {
+                    return false;
+                }
+                if (
+                    typeof st.mEffect.BeginLiveUniform !== 'function' ||
+                    typeof st.mEffect.UpdateLiveUniform !== 'function'
+                ) {
+                    return false;
+                }
+                if (typeof st.mState === 'number' && st.mState !== 1) {
+                    return false;
+                }
+                if (st.mCapture && typeof st.mCapture.isBusy === 'function' && st.mCapture.isBusy()) {
+                    return false;
+                }
+                return true;
+            };
+
+            var scheduleFallbackCompile = function() {
+                clearTimeout(n_fallback_compile_timer);
+                n_fallback_compile_timer = setTimeout(function() {
+                    if (self.isMonacoSelected()) {
+                        self.compileShader();
+                    }
+                }, 150);
+            };
+
+            var rewriteWithLiveUniforms = function(s_source, a_entries) {
+                var a_replacements = [];
+                for (var i = 0; i < a_entries.length; i++) {
+                    var o_entry = a_entries[i];
+                    a_replacements.push({ from: o_entry.from, to: o_entry.to, text: o_entry.name });
+                    var o_const_match = s_source.slice(0, o_entry.from).match(CONST_PREFIX_RE);
+                    if (o_const_match) {
+                        var n_const_start = o_entry.from - o_const_match[0].length;
+                        var o_kw_match = o_const_match[0].match(/^const\s+/);
+                        if (o_kw_match) {
+                            a_replacements.push({
+                                from: n_const_start,
+                                to: n_const_start + o_kw_match[0].length,
+                                text: ''
+                            });
+                        }
+                    }
+                }
+                a_replacements.sort(function(a, b) {
+                    return b.from - a.from;
+                });
+                var s_out = s_source;
+                for (var j = 0; j < a_replacements.length; j++) {
+                    var o_rep = a_replacements[j];
+                    s_out = s_out.slice(0, o_rep.from) + o_rep.text + s_out.slice(o_rep.to);
+                }
+                return s_out;
+            };
+
+            var isValidEntry = function(s_doc, o_entry) {
+                if (o_entry.from < 0 || o_entry.to > s_doc.length || o_entry.from >= o_entry.to) {
+                    return false;
+                }
+                var s_before = s_doc.slice(Math.max(0, o_entry.from - 80), o_entry.from);
+                var s_after = s_doc.slice(o_entry.from, o_entry.from + 64);
+                return COMMENT_RE[o_entry.type].test(s_before) && VALUE_RE[o_entry.type].test(s_after);
+            };
+
+            var readEntryValue = function(s_doc, o_entry) {
+                var o_match = s_doc.slice(o_entry.from, o_entry.from + 64).match(VALUE_RE[o_entry.type]);
+                if (!o_match) {
+                    return null;
+                }
+                if (o_entry.type === 'vec3') {
+                    return [parseFloat(o_match[1]), parseFloat(o_match[2]), parseFloat(o_match[3])];
+                }
+                if (o_entry.type === 'bool') {
+                    return [o_match[0] === 'true'];
+                }
+                return [parseFloat(o_match[0])];
+            };
+
+            var reportLiveUniformErrors = function() {
+                var st = window.gShaderToy;
+                if (!st || !st.mEffect) {
+                    return;
+                }
+                if (
+                    typeof st.SetErrors === 'function' &&
+                    typeof st.mEffect.GetError === 'function' &&
+                    typeof st.mEffect.GetErrorStr === 'function'
+                ) {
+                    st.SetErrors(st.mEffect.GetError(st.mActiveDoc), st.mEffect.GetErrorStr(st.mActiveDoc), false);
+                }
+                if (typeof st.SetErrorsGlobal === 'function' && typeof st.mEffect.GetErrorGlobal === 'function') {
+                    st.SetErrorsGlobal(st.mEffect.GetErrorGlobal());
+                }
+            };
+
+            var finalizeLiveUniforms = function(n_pass_id, a_names, s_code, b_close_picker) {
+                if (b_close_picker) {
+                    closeColorPicker();
+                }
+                var st = window.gShaderToy;
+                if (st && st.mPass && st.mPass[n_pass_id]) {
+                    st.mPass[n_pass_id].mDirty = false;
+                    if (typeof window.minify === 'function') {
+                        st.mPass[n_pass_id].mCharCount = window.minify(s_code).length;
+                        st.mPass[n_pass_id].mCharCountDirty = false;
+                    }
+                }
+                if (st && st.mEffect && typeof st.mEffect.EndLiveUniform === 'function') {
+                    st.mEffect.EndLiveUniform(n_pass_id, a_names, s_code, reportLiveUniformErrors);
+                }
+            };
+
+            var rangeFromOffsets = function(o_model, n_from, n_to) {
+                var o_start = o_model.getPositionAt(n_from);
+                var o_end = o_model.getPositionAt(n_to);
+                return new window.monaco.Range(o_start.lineNumber, o_start.column, o_end.lineNumber, o_end.column);
+            };
+
+            var mapOffsetThroughChange = function(n_offset, n_change_from, n_change_to, n_delta, n_bias) {
+                if (n_change_to < n_offset) {
+                    return n_offset + n_delta;
+                }
+                if (n_change_to === n_offset) {
+                    if (n_change_from === n_change_to) {
+                        return n_bias >= 0 ? n_offset + n_delta : n_offset;
+                    }
+                    return n_offset + n_delta;
+                }
+                if (n_change_from < n_offset) {
+                    return n_change_from + (n_bias >= 0 ? (n_change_to - n_change_from) + n_delta : 0);
+                }
+                return n_offset;
+            };
+
+            var o_live_edit = {
+                isActive: function() {
+                    return a_live_entries.length > 0;
+                },
+                inGesture: function() {
+                    return b_in_gesture;
+                },
+                beginGesture: function() {
+                    b_in_gesture = true;
+                },
+                endGesture: function() {
+                    b_in_gesture = false;
+                },
+                preview: function(o_model, a_edits) {
+                    if (!o_model || o_model.isDisposed()) {
+                        return;
+                    }
+                    var a_list = Array.isArray(a_edits) ? a_edits : [a_edits];
+                    var a_monaco_edits = [];
+                    for (var i = 0; i < a_list.length; i++) {
+                        var o_ed = a_list[i];
+                        a_monaco_edits.push({
+                            range: rangeFromOffsets(o_model, o_ed.from, o_ed.to),
+                            text: o_ed.insert
+                        });
+                    }
+                    o_model.applyEdits(a_monaco_edits, false);
+                },
+                commit: function(o_model, n_from, n_to, s_baseline, s_final) {
+                    if (!o_model || o_model.isDisposed()) {
+                        return;
+                    }
+                    if (s_baseline !== s_final) {
+                        b_committing = true;
+                        try {
+                            o_model.applyEdits([
+                                {
+                                    range: rangeFromOffsets(o_model, n_from, n_to),
+                                    text: s_baseline
+                                }
+                            ], false);
+                            var a_selections = o_editor.getSelections() || [];
+                            o_model.pushStackElement();
+                            o_model.pushEditOperations(
+                                a_selections,
+                                [
+                                    {
+                                        range: rangeFromOffsets(o_model, n_from, n_from + s_baseline.length),
+                                        text: s_final,
+                                        forceMoveMarkers: true
+                                    }
+                                ],
+                                function() {
+                                    return a_selections;
+                                }
+                            );
+                            o_model.pushStackElement();
+                        } finally {
+                            b_committing = false;
+                        }
+                    }
+                    if (!canUseLiveUniform() && s_baseline !== s_final) {
+                        scheduleFallbackCompile();
+                    }
+                },
+                applySingleUndoEdit: function(o_model, n_from, n_to, s_insert) {
+                    if (!o_model || o_model.isDisposed()) {
+                        return;
+                    }
+                    var a_selections = o_editor.getSelections() || [];
+                    o_model.pushStackElement();
+                    o_model.pushEditOperations(
+                        a_selections,
+                        [
+                            {
+                                range: rangeFromOffsets(o_model, n_from, n_to),
+                                text: s_insert,
+                                forceMoveMarkers: true
+                            }
+                        ],
+                        function() {
+                            return a_selections;
+                        }
+                    );
+                    o_model.pushStackElement();
+                },
+                touch: function(n_from, n_to, s_type, a_value) {
+                    if (!canUseLiveUniform()) {
+                        scheduleFallbackCompile();
+                        return;
+                    }
+                    var st = window.gShaderToy;
+                    var n_active_pass = typeof st.mActiveDoc === 'number' ? st.mActiveDoc : 0;
+                    for (var i = 0; i < a_live_entries.length; i++) {
+                        var o_existing = a_live_entries[i];
+                        if (
+                            o_existing.passId === n_active_pass &&
+                            o_existing.type === s_type &&
+                            n_from < o_existing.to &&
+                            n_to > o_existing.from
+                        ) {
+                            o_existing.from = n_from;
+                            o_existing.to = n_to;
+                            st.mEffect.UpdateLiveUniform(o_existing.passId, o_existing.name, a_value);
+                            return;
+                        }
+                    }
+                    var o_model = o_editor.getModel();
+                    if (!o_model || o_model.isDisposed()) {
+                        return;
+                    }
+                    var o_entry = {
+                        passId: n_active_pass,
+                        name: 'uLiveValueM' + n_live_counter,
+                        type: s_type,
+                        from: n_from,
+                        to: n_to
+                    };
+                    n_live_counter++;
+                    a_live_entries.push(o_entry);
+                    var s_rewritten = rewriteWithLiveUniforms(o_model.getValue(), a_live_entries);
+                    st.mEffect.BeginLiveUniform(o_entry.passId, o_entry.name, s_type, a_value, s_rewritten, null);
+                },
+                sync: function(o_event, o_model) {
+                    if (a_live_entries.length === 0 || b_committing || !o_model || o_model.isDisposed()) {
+                        return;
+                    }
+                    var a_changes = o_event && Array.isArray(o_event.changes) ? o_event.changes : [];
+                    for (var c = 0; c < a_changes.length; c++) {
+                        var o_ch = a_changes[c];
+                        var n_cfrom = o_ch.rangeOffset;
+                        var n_cto = n_cfrom + o_ch.rangeLength;
+                        var n_delta = o_ch.text.length - o_ch.rangeLength;
+                        for (var e = 0; e < a_live_entries.length; e++) {
+                            a_live_entries[e].from = mapOffsetThroughChange(a_live_entries[e].from, n_cfrom, n_cto, n_delta, 1);
+                            a_live_entries[e].to = mapOffsetThroughChange(a_live_entries[e].to, n_cfrom, n_cto, n_delta, -1);
+                        }
+                    }
+                    var n_pass_id = a_live_entries[0].passId;
+                    var s_doc = o_model.getValue();
+                    var a_invalid = [];
+                    var a_valid = [];
+                    for (var i = 0; i < a_live_entries.length; i++) {
+                        var o_item = a_live_entries[i];
+                        if (isValidEntry(s_doc, o_item)) {
+                            var o_val_match = s_doc.slice(o_item.from, o_item.from + 64).match(VALUE_RE[o_item.type]);
+                            if (o_val_match) {
+                                o_item.to = o_item.from + o_val_match[0].length;
+                            }
+                            a_valid.push(o_item);
+                        } else {
+                            a_invalid.push(o_item);
+                        }
+                    }
+                    a_live_entries = a_valid;
+                    if (a_invalid.length > 0) {
+                        var a_invalid_names = a_invalid.map(function(v) {
+                            return v.name;
+                        });
+                        var b_has_vec3 = a_invalid.some(function(v) {
+                            return v.type === 'vec3';
+                        });
+                        if (a_valid.length === 0) {
+                            finalizeLiveUniforms(n_pass_id, a_invalid_names, s_doc, b_has_vec3);
+                        } else {
+                            if (b_has_vec3) {
+                                closeColorPicker();
+                            }
+                            if (window.gShaderToy && window.gShaderToy.mEffect && typeof window.gShaderToy.mEffect.EndLiveUniform === 'function') {
+                                window.gShaderToy.mEffect.EndLiveUniform(
+                                    n_pass_id,
+                                    a_invalid_names,
+                                    rewriteWithLiveUniforms(s_doc, a_valid),
+                                    reportLiveUniformErrors
+                                );
+                            }
+                        }
+                    }
+                    if (window.gShaderToy && window.gShaderToy.mEffect && typeof window.gShaderToy.mEffect.UpdateLiveUniform === 'function') {
+                        for (var k = 0; k < a_live_entries.length; k++) {
+                            var o_parsed = readEntryValue(s_doc, a_live_entries[k]);
+                            if (o_parsed !== null) {
+                                window.gShaderToy.mEffect.UpdateLiveUniform(
+                                    a_live_entries[k].passId,
+                                    a_live_entries[k].name,
+                                    o_parsed
+                                );
+                            }
+                        }
+                    }
+                },
+                end: function() {
+                    closeColorPicker();
+                    if (a_live_entries.length === 0) {
+                        return;
+                    }
+                    var n_pass_id = a_live_entries[0].passId;
+                    var a_names = a_live_entries.map(function(v) {
+                        return v.name;
+                    });
+                    a_live_entries = [];
+                    var s_code = self.getPassDocText(n_pass_id);
+                    finalizeLiveUniforms(n_pass_id, a_names, s_code, false);
+                },
+                cancel: function() {
+                    closeColorPicker();
+                    if (a_live_entries.length === 0) {
+                        return;
+                    }
+                    var n_pass_id = a_live_entries[0].passId;
+                    var a_names = a_live_entries.map(function(v) {
+                        return v.name;
+                    });
+                    a_live_entries = [];
+                    if (window.gShaderToy && window.gShaderToy.mEffect && typeof window.gShaderToy.mEffect.CancelLiveUniform === 'function') {
+                        window.gShaderToy.mEffect.CancelLiveUniform(n_pass_id, a_names);
+                    }
+                }
+            };
+
+            var openColorPicker = function(o_rec) {
+                closeColorPicker();
+                var o_model = o_editor.getModel();
+                if (!o_model || o_model.isDisposed()) {
+                    return;
+                }
+                o_live_edit.beginGesture();
+
+                var o_swatch = o_rec.controlEl;
+                var s_transform = normalizeTransform(o_swatch.dataset.transform);
+                var o_state = {
+                    h: 0,
+                    s: 1,
+                    v: 1,
+                    format: 0,
+                    applyMode: s_transform,
+                    dragging: false
+                };
+                var a_formats = ['rgb', 'hex'];
+
+                var n_init_offset = o_rec.getOffset();
+                var o_init_vec3 = readVec3At(o_model, n_init_offset);
+                var o_init_comment = readColorCommentBefore(o_model, n_init_offset);
+                var s_baseline = (o_init_comment ? o_init_comment.text : '') + (o_init_vec3 ? o_init_vec3.text : '');
+                var a_init_code_rgb = o_init_vec3 ? o_init_vec3.rgb : hexToRgb(o_swatch.dataset.hex || '#ff0000');
+                var a_init_display_rgb = codeToDisplayRgb(a_init_code_rgb, s_transform);
+                var s_init_hex = rgbToHex(a_init_display_rgb);
+
+                o_swatch.dataset.hex = s_init_hex;
+                o_swatch.style.backgroundColor = s_init_hex;
+
+                var a_init_hsv = rgbToHsv(a_init_display_rgb[0], a_init_display_rgb[1], a_init_display_rgb[2]);
+                o_state.h = a_init_hsv[0];
+                o_state.s = a_init_hsv[1];
+                o_state.v = a_init_hsv[2];
+                var o_initial_hsv = { h: a_init_hsv[0], s: a_init_hsv[1], v: a_init_hsv[2] };
+
+                var s_assume_label = (window.gText && window.gText.WATCH_COLOR_ASSUME) || 'Transform';
+                var s_none_label = (window.gText && window.gText.WATCH_COLOR_NONE) || 'None';
+
+                var o_popup = document.createElement('div');
+                o_popup.className = 'ste-color-picker';
+                o_popup.innerHTML = [
+                    '<div class="ste-color-picker-sv">',
+                    '    <div class="ste-color-picker-sv-white"></div>',
+                    '    <div class="ste-color-picker-sv-black"></div>',
+                    '    <div class="ste-color-picker-sv-cursor"></div>',
+                    '</div>',
+                    '<div class="ste-color-picker-bar">',
+                    '    <button type="button" class="ste-color-picker-eyedrop" title="Eyedropper">',
+                    '        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M20.71 5.63l-2.34-2.34a1 1 0 0 0-1.41 0l-3.12 3.12-1.33-1.34 1.42-1.41-1.42-1.41-7.07 7.07 1.41 1.41 1.42-1.41 1.34 1.34-7.79 7.78a1.5 1.5 0 0 0 2.12 2.12l7.78-7.78 3.54 3.54 1.41-1.41-3.54-3.54 3.12-3.12a1 1 0 0 0 0-1.42z"/></svg>',
+                    '    </button>',
+                    '    <button type="button" class="ste-color-picker-reset" title="Reset">',
+                    '        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>',
+                    '    </button>',
+                    '    <div class="ste-color-picker-preview"></div>',
+                    '    <div class="ste-color-picker-hue">',
+                    '        <div class="ste-color-picker-hue-track"></div>',
+                    '        <div class="ste-color-picker-hue-thumb"></div>',
+                    '    </div>',
+                    '</div>',
+                    '<div class="ste-color-picker-values">',
+                    '    <div class="ste-color-picker-fields"></div>',
+                    '    <select class="ste-color-picker-format">',
+                    '        <option value="0">RGB</option>',
+                    '        <option value="1">Hex</option>',
+                    '    </select>',
+                    '</div>',
+                    '<div class="ste-color-picker-apply">',
+                    '    <label class="ste-color-picker-apply-label">',
+                    '        <span></span>',
+                    '        <select class="ste-color-picker-apply-mode">',
+                    '            <option value="none"></option>',
+                    '            <option value="gamma">inv-Gamma</option>',
+                    '            <option value="srgb">inv-sRGB</option>',
+                    '        </select>',
+                    '    </label>',
+                    '</div>'
+                ].join('');
+
+                var o_assume_span = o_popup.querySelector('.ste-color-picker-apply-label span');
+                var o_none_opt = o_popup.querySelector('.ste-color-picker-apply-mode option[value="none"]');
+                if (o_assume_span) {
+                    o_assume_span.textContent = s_assume_label;
+                }
+                if (o_none_opt) {
+                    o_none_opt.textContent = s_none_label;
+                }
+
+                var o_sv = o_popup.querySelector('.ste-color-picker-sv');
+                var o_sv_cursor = o_popup.querySelector('.ste-color-picker-sv-cursor');
+                var o_preview = o_popup.querySelector('.ste-color-picker-preview');
+                var o_hue = o_popup.querySelector('.ste-color-picker-hue');
+                var o_hue_thumb = o_popup.querySelector('.ste-color-picker-hue-thumb');
+                var o_fields = o_popup.querySelector('.ste-color-picker-fields');
+                var o_eyedrop = o_popup.querySelector('.ste-color-picker-eyedrop');
+                var o_format_sel = o_popup.querySelector('.ste-color-picker-format');
+                var o_reset_btn = o_popup.querySelector('.ste-color-picker-reset');
+                var o_mode_sel = o_popup.querySelector('.ste-color-picker-apply-mode');
+
+                if (!window.EyeDropper) {
+                    o_eyedrop.hidden = true;
+                }
+
+                var currentDisplayRgb = function() {
+                    return hsvToRgb(o_state.h, o_state.s, o_state.v);
+                };
+
+                var updateVisuals = function() {
+                    var s_hue_hex = rgbToHex(hsvToRgb(o_state.h, 1, 1));
+                    o_sv.style.backgroundColor = s_hue_hex;
+                    o_sv_cursor.style.left = o_state.s * 100 + '%';
+                    o_sv_cursor.style.top = (1 - o_state.v) * 100 + '%';
+                    o_hue_thumb.style.left = o_state.h * 100 + '%';
+                    o_hue_thumb.style.backgroundColor = s_hue_hex;
+                    o_preview.style.background = 'linear-gradient(to right, ' + s_init_hex + ' 50%, ' + rgbToHex(currentDisplayRgb()) + ' 50%)';
+                };
+
+                var applyColorChange = function() {
+                    var a_display_rgb = currentDisplayRgb();
+                    var a_code_rgb = displayToCodeRgb(a_display_rgb, o_state.applyMode);
+                    var s_hex = rgbToHex(a_display_rgb);
+                    var s_mode = normalizeTransform(o_state.applyMode);
+
+                    o_swatch.dataset.hex = s_hex;
+                    o_swatch.dataset.transform = s_mode;
+                    o_swatch.style.backgroundColor = s_hex;
+                    o_preview.style.background = 'linear-gradient(to right, ' + s_init_hex + ' 50%, ' + s_hex + ' 50%)';
+                    o_hue_thumb.style.backgroundColor = rgbToHex(hsvToRgb(o_state.h, 1, 1));
+
+                    var o_cur_model = o_editor.getModel();
+                    if (!o_cur_model || o_cur_model.isDisposed()) {
+                        return;
+                    }
+                    var n_offset = o_rec.getOffset();
+                    var o_vec3 = readVec3At(o_cur_model, n_offset);
+                    if (!o_vec3) {
+                        return;
+                    }
+                    var s_new_vec3 = formatVec3(a_code_rgb);
+                    var o_comment = readColorCommentBefore(o_cur_model, n_offset);
+                    var s_new_comment = o_comment ? formatColorComment(s_mode, o_comment.text) : null;
+
+                    o_live_edit.touch(n_offset, n_offset + o_vec3.text.length, 'vec3', a_code_rgb);
+
+                    var a_edits = [];
+                    if (o_comment && s_new_comment !== null && o_comment.text !== s_new_comment) {
+                        a_edits.push({ from: o_comment.from, to: o_comment.to, insert: s_new_comment });
+                    }
+                    if (o_vec3.text !== s_new_vec3) {
+                        a_edits.push({ from: n_offset, to: n_offset + o_vec3.text.length, insert: s_new_vec3 });
+                    }
+                    if (a_edits.length > 0) {
+                        o_live_edit.preview(o_cur_model, a_edits);
+                    }
+                };
+
+                var renderFields = function() {
+                    o_fields.textContent = '';
+                    var a_rgb = currentDisplayRgb();
+                    var s_fmt = a_formats[o_state.format];
+
+                    var createField = function(s_label, s_val, f_on_commit) {
+                        var o_label = document.createElement('label');
+                        o_label.className = 'ste-color-picker-field';
+                        var o_tag = document.createElement('span');
+                        o_tag.className = 'ste-color-picker-field-tag';
+                        o_tag.textContent = s_label;
+                        var o_input = document.createElement('input');
+                        o_input.type = 'text';
+                        o_input.value = s_val;
+                        o_input.spellcheck = false;
+                        o_label.appendChild(o_tag);
+                        o_label.appendChild(o_input);
+                        o_fields.appendChild(o_label);
+                        o_input.addEventListener('focus', function() {
+                            o_input.select();
+                        });
+                        o_input.addEventListener('keydown', function(e) {
+                            if (e.key === 'Enter') {
+                                f_on_commit(o_input.value);
+                                o_input.blur();
+                            }
+                        });
+                        o_input.addEventListener('change', function() {
+                            f_on_commit(o_input.value);
+                        });
+                    };
+
+                    if (s_fmt === 'rgb') {
+                        var a_labels = ['R', 'G', 'B'];
+                        a_labels.forEach(function(s_lbl, n_idx) {
+                            createField(s_lbl, String(Math.round(a_rgb[n_idx] * 255)), function(s_raw) {
+                                var n_parsed = parseInt(s_raw, 10);
+                                var n_byte = Math.max(0, Math.min(255, isNaN(n_parsed) ? 0 : n_parsed));
+                                var a_next = currentDisplayRgb();
+                                a_next[n_idx] = n_byte / 255;
+                                var a_hsv = rgbToHsv(a_next[0], a_next[1], a_next[2]);
+                                o_state.h = a_hsv[0];
+                                o_state.s = a_hsv[1];
+                                o_state.v = a_hsv[2];
+                                updateVisuals();
+                                renderFields();
+                                applyColorChange();
+                            });
+                        });
+                    } else {
+                        createField('Hex', rgbToHex(a_rgb).slice(1).toUpperCase(), function(s_raw) {
+                            var s_clean = s_raw.trim().replace(/^#/, '');
+                            if (/^[0-9a-fA-F]{3}$/.test(s_clean)) {
+                                s_clean = s_clean[0] + s_clean[0] + s_clean[1] + s_clean[1] + s_clean[2] + s_clean[2];
+                            }
+                            if (!/^[0-9a-fA-F]{6}$/.test(s_clean)) {
+                                renderFields();
+                                return;
+                            }
+                            var a_next = hexToRgb('#' + s_clean);
+                            var a_hsv = rgbToHsv(a_next[0], a_next[1], a_next[2]);
+                            o_state.h = a_hsv[0];
+                            o_state.s = a_hsv[1];
+                            o_state.v = a_hsv[2];
+                            updateVisuals();
+                            renderFields();
+                            applyColorChange();
+                        });
+                    }
+                };
+
+                var updateFromPointer = function(o_target, n_client_x, n_client_y, s_kind) {
+                    var o_rect = o_target.getBoundingClientRect();
+                    var n_fx = Math.max(0, Math.min(1, (n_client_x - o_rect.left) / Math.max(o_rect.width, 1)));
+                    var n_fy = Math.max(0, Math.min(1, (n_client_y - o_rect.top) / Math.max(o_rect.height, 1)));
+                    if (s_kind === 'sv') {
+                        o_state.s = n_fx;
+                        o_state.v = 1 - n_fy;
+                    } else {
+                        o_state.h = n_fx;
+                    }
+                    updateVisuals();
+                    applyColorChange();
+                };
+
+                var bindDragSurface = function(o_surface, s_kind) {
+                    o_surface.addEventListener('pointerdown', function(e) {
+                        if (e.button !== 0) {
+                            return;
+                        }
+                        e.preventDefault();
+                        o_state.dragging = true;
+                        if (typeof o_surface.setPointerCapture === 'function') {
+                            try {
+                                o_surface.setPointerCapture(e.pointerId);
+                            } catch (ignoreCapture) {}
+                        }
+                        updateFromPointer(o_surface, e.clientX, e.clientY, s_kind);
+                    });
+                    o_surface.addEventListener('pointermove', function(e) {
+                        if (o_state.dragging) {
+                            updateFromPointer(o_surface, e.clientX, e.clientY, s_kind);
+                        }
+                    });
+                    o_surface.addEventListener('pointerup', function(e) {
+                        if (o_state.dragging) {
+                            o_state.dragging = false;
+                            if (typeof o_surface.releasePointerCapture === 'function') {
+                                try {
+                                    o_surface.releasePointerCapture(e.pointerId);
+                                } catch (ignoreRelease) {}
+                            }
+                            renderFields();
+                            applyColorChange();
+                        }
+                    });
+                    o_surface.addEventListener('pointercancel', function() {
+                        if (o_state.dragging) {
+                            o_state.dragging = false;
+                            renderFields();
+                            applyColorChange();
+                        }
+                    });
+                };
+
+                bindDragSurface(o_sv, 'sv');
+                bindDragSurface(o_hue, 'hue');
+
+                o_format_sel.value = String(o_state.format);
+                o_format_sel.addEventListener('change', function() {
+                    o_state.format = parseInt(o_format_sel.value, 10) || 0;
+                    renderFields();
+                });
+
+                o_mode_sel.value = o_state.applyMode;
+                o_mode_sel.addEventListener('change', function() {
+                    o_state.applyMode = o_mode_sel.value;
+                    applyColorChange();
+                });
+
+                o_eyedrop.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    if (!window.EyeDropper) {
+                        return;
+                    }
+                    new window.EyeDropper().open().then(function(o_res) {
+                        var a_rgb = hexToRgb(o_res.sRGBHex.toLowerCase());
+                        var a_hsv = rgbToHsv(a_rgb[0], a_rgb[1], a_rgb[2]);
+                        o_state.h = a_hsv[0];
+                        o_state.s = a_hsv[1];
+                        o_state.v = a_hsv[2];
+                        updateVisuals();
+                        renderFields();
+                        applyColorChange();
+                    }).catch(function() {});
+                });
+
+                o_reset_btn.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    o_state.h = o_initial_hsv.h;
+                    o_state.s = o_initial_hsv.s;
+                    o_state.v = o_initial_hsv.v;
+                    updateVisuals();
+                    renderFields();
+                    applyColorChange();
+                });
+
+                var positionPopup = function(b_close_if_offscreen) {
+                    var o_rect = o_swatch.getBoundingClientRect();
+                    if (o_rect.width === 0 && o_rect.height === 0) {
+                        closeColorPicker();
+                        return;
+                    }
+                    if (b_close_if_offscreen) {
+                        var o_ed_dom = typeof o_editor.getDomNode === 'function' ? o_editor.getDomNode() : null;
+                        if (o_ed_dom) {
+                            var o_ed_rect = o_ed_dom.getBoundingClientRect();
+                            if (o_rect.bottom < o_ed_rect.top || o_rect.top > o_ed_rect.bottom) {
+                                closeColorPicker();
+                                return;
+                            }
+                        }
+                    }
+                    var n_margin = 8;
+                    var n_width = Math.min(320, window.innerWidth - n_margin * 2);
+                    o_popup.style.width = n_width + 'px';
+                    if (!o_popup.parentNode) {
+                        document.body.appendChild(o_popup);
+                    }
+                    var n_height = o_popup.offsetHeight;
+                    var n_left = o_rect.left;
+                    var n_top = o_rect.bottom + 6;
+                    if (n_left + n_width > window.innerWidth - n_margin) {
+                        n_left = window.innerWidth - n_margin - n_width;
+                    }
+                    if (n_left < n_margin) {
+                        n_left = n_margin;
+                    }
+                    if (n_top + n_height > window.innerHeight - n_margin) {
+                        n_top = Math.max(n_margin, o_rect.top - n_height - 6);
+                    }
+                    o_popup.style.left = n_left + 'px';
+                    o_popup.style.top = n_top + 'px';
+                };
+
+                var onOutsidePointerDown = function(e) {
+                    if (!o_popup.contains(e.target) && e.target !== o_swatch) {
+                        closeColorPicker();
+                    }
+                };
+                var onKeyDownEscape = function(e) {
+                    if (e.key === 'Escape') {
+                        e.preventDefault();
+                        closeColorPicker();
+                    }
+                };
+                var onWindowResize = function() {
+                    positionPopup(false);
+                };
+
+                var o_scroll_sub = typeof o_editor.onDidScrollChange === 'function'
+                    ? o_editor.onDidScrollChange(function() {
+                        positionPopup(true);
+                    })
+                    : null;
+                var o_layout_sub = typeof o_editor.onDidLayoutChange === 'function'
+                    ? o_editor.onDidLayoutChange(function() {
+                        positionPopup(true);
+                    })
+                    : null;
+
+                var o_picker_handle = {
+                    swatch: o_swatch,
+                    destroy: function() {
+                        document.removeEventListener('pointerdown', onOutsidePointerDown, true);
+                        document.removeEventListener('keydown', onKeyDownEscape, true);
+                        window.removeEventListener('resize', onWindowResize, false);
+                        if (o_scroll_sub && typeof o_scroll_sub.dispose === 'function') {
+                            o_scroll_sub.dispose();
+                        }
+                        if (o_layout_sub && typeof o_layout_sub.dispose === 'function') {
+                            o_layout_sub.dispose();
+                        }
+                        if (o_popup.parentNode) {
+                            o_popup.parentNode.removeChild(o_popup);
+                        }
+                        o_swatch.classList.remove('ste-color-swatch-open');
+                        o_swatch._colorPicker = null;
+                        try {
+                            var o_cur_model = o_editor.getModel();
+                            var n_off = o_rec.getOffset();
+                            var o_vec3 = readVec3At(o_cur_model, n_off);
+                            if (o_vec3 && s_baseline) {
+                                var o_comment = readColorCommentBefore(o_cur_model, n_off);
+                                var n_start = o_comment ? o_comment.from : n_off;
+                                var s_final = (o_comment ? o_comment.text : '') + o_vec3.text;
+                                o_live_edit.commit(o_cur_model, n_start, n_off + o_vec3.text.length, s_baseline, s_final);
+                            }
+                        } catch (ignoreCommit) {}
+                        o_live_edit.endGesture();
+                    }
+                };
+
+                o_swatch.classList.add('ste-color-swatch-open');
+                o_swatch._colorPicker = o_picker_handle;
+                o_active_picker = o_picker_handle;
+                updateVisuals();
+                renderFields();
+                positionPopup(false);
+
+                document.addEventListener('pointerdown', onOutsidePointerDown, true);
+                document.addEventListener('keydown', onKeyDownEscape, true);
+                window.addEventListener('resize', onWindowResize, false);
+            };
+
+            var a_active_records = [];
+            var a_decoration_ids = [];
+            var n_widget_seq = 0;
+
+            var getEditorLineHeight = function() {
+                if (typeof o_editor.getOption === 'function' && window.monaco.editor.EditorOption) {
+                    var n_lh = o_editor.getOption(window.monaco.editor.EditorOption.lineHeight);
+                    if (typeof n_lh === 'number' && n_lh > 0) {
+                        return n_lh;
+                    }
+                }
+                return 19;
+            };
+
+            var createWidgetRecord = function(o_spec, o_model) {
+                var s_id = 'ste-inline-widget-' + n_widget_seq;
+                n_widget_seq++;
+
+                var o_wrapper = document.createElement('div');
+                o_wrapper.className = 'ste-monaco-inline-widget ste-monaco-inline-widget-' + o_spec.type;
+                o_wrapper.style.height = getEditorLineHeight() + 'px';
+                o_wrapper.addEventListener('mousedown', function(e) {
+                    e.stopPropagation();
+                }, false);
+
+                var o_inner = document.createElement('span');
+                o_inner.className = 'ste-monaco-inline-widget-inner';
+                o_wrapper.appendChild(o_inner);
+
+                var o_control = null;
+                var o_rec = {
+                    id: s_id,
+                    type: o_spec.type,
+                    min: o_spec.min,
+                    max: o_spec.max,
+                    hex: o_spec.hex,
+                    transform: o_spec.transform,
+                    checked: o_spec.checked,
+                    position: o_spec.position,
+                    decorationId: null,
+                    domNode: o_wrapper,
+                    controlEl: null,
+                    contentWidget: null,
+                    getOffset: function() {
+                        var o_cur_model = o_editor.getModel();
+                        if (!o_cur_model || o_cur_model.isDisposed()) {
+                            return 0;
+                        }
+                        if (o_rec.decorationId && typeof o_cur_model.getDecorationRange === 'function') {
+                            var o_range = o_cur_model.getDecorationRange(o_rec.decorationId);
+                            if (o_range) {
+                                return o_cur_model.getOffsetAt({
+                                    lineNumber: o_range.startLineNumber,
+                                    column: o_range.startColumn
+                                });
+                            }
+                        }
+                        return o_cur_model.getOffsetAt(o_rec.position);
+                    }
+                };
+
+                if (o_spec.type === 'color') {
+                    o_control = document.createElement('button');
+                    o_control.type = 'button';
+                    o_control.className = 'ste-color-swatch';
+                    o_control.dataset.hex = o_spec.hex;
+                    o_control.dataset.transform = o_spec.transform;
+                    o_control.style.backgroundColor = o_spec.hex;
+                    o_control.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (o_control._colorPicker) {
+                            closeColorPicker();
+                        } else {
+                            openColorPicker(o_rec);
+                        }
+                    });
+                } else if (o_spec.type === 'slider') {
+                    o_control = document.createElement('input');
+                    o_control.type = 'range';
+                    o_control.className = 'ste-inline-slider';
+                    o_control.min = o_spec.min;
+                    o_control.max = o_spec.max;
+                    o_control.step = 'any';
+                    o_control.value = o_spec.value;
+                    o_control._sliderBaseline = null;
+
+                    var commitSlider = function() {
+                        if (o_control._sliderBaseline === null) {
+                            return;
+                        }
+                        var o_cur_model = o_editor.getModel();
+                        var o_cur = readSliderAt(o_cur_model, o_rec.getOffset());
+                        if (o_cur) {
+                            o_live_edit.commit(o_cur_model, o_cur.pos, o_cur.pos + o_cur.text.length, o_control._sliderBaseline, o_cur.text);
+                        }
+                        o_control._sliderBaseline = null;
+                        o_live_edit.endGesture();
+                    };
+
+                    o_control.addEventListener('change', commitSlider);
+                    o_control.addEventListener('blur', commitSlider);
+                    o_control.addEventListener('input', function(e) {
+                        var o_cur_model = o_editor.getModel();
+                        var o_cur = readSliderAt(o_cur_model, o_rec.getOffset());
+                        if (!o_cur) {
+                            return;
+                        }
+                        if (o_control._sliderBaseline === null) {
+                            o_control._sliderBaseline = o_cur.text;
+                            o_live_edit.beginGesture();
+                        }
+                        var s_formatted = formatSliderFloat(e.target.value);
+                        o_live_edit.touch(o_cur.pos, o_cur.pos + o_cur.text.length, 'float', [parseFloat(s_formatted)]);
+                        if (o_cur.text !== s_formatted) {
+                            o_live_edit.preview(o_cur_model, {
+                                from: o_cur.pos,
+                                to: o_cur.pos + o_cur.text.length,
+                                insert: s_formatted
+                            });
+                        }
+                    });
+                } else {
+                    o_control = document.createElement('input');
+                    o_control.type = 'checkbox';
+                    o_control.className = 'ste-inline-checkbox';
+                    o_control.checked = o_spec.checked;
+                    o_control.addEventListener('change', function(e) {
+                        var o_cur_model = o_editor.getModel();
+                        var o_cur = readCheckboxAt(o_cur_model, o_rec.getOffset());
+                        if (!o_cur) {
+                            return;
+                        }
+                        var b_next = Boolean(e.target.checked);
+                        var s_next = b_next ? 'true' : 'false';
+                        o_live_edit.touch(o_cur.pos, o_cur.pos + o_cur.text.length, 'bool', [b_next]);
+                        if (o_cur.text !== s_next) {
+                            o_live_edit.applySingleUndoEdit(o_cur_model, o_cur.pos, o_cur.pos + o_cur.text.length, s_next);
+                        }
+                    });
+                }
+
+                o_rec.controlEl = o_control;
+                o_inner.appendChild(o_control);
+
+                o_rec.contentWidget = {
+                    allowEditorOverflow: false,
+                    suppressMouseDown: false,
+                    getId: function() {
+                        return s_id;
+                    },
+                    getDomNode: function() {
+                        return o_wrapper;
+                    },
+                    getPosition: function() {
+                        return {
+                            position: o_rec.position,
+                            preference: [window.monaco.editor.ContentWidgetPositionPreference.EXACT],
+                            positionAffinity: window.monaco.editor.PositionAffinity.LeftOfInjectedText
+                        };
+                    }
+                };
+
+                o_editor.addContentWidget(o_rec.contentWidget);
+                return o_rec;
+            };
+
+            var updateWidgetRecord = function(o_rec, o_spec) {
+                o_rec.position = o_spec.position;
+                o_rec.domNode.style.height = getEditorLineHeight() + 'px';
+                if (o_rec.type === 'color') {
+                    o_rec.hex = o_spec.hex;
+                    o_rec.transform = o_spec.transform;
+                    if (!o_rec.controlEl._colorPicker) {
+                        o_rec.controlEl.dataset.hex = o_spec.hex;
+                        o_rec.controlEl.dataset.transform = o_spec.transform;
+                        o_rec.controlEl.style.backgroundColor = o_spec.hex;
+                    }
+                } else if (o_rec.type === 'slider') {
+                    o_rec.min = o_spec.min;
+                    o_rec.max = o_spec.max;
+                    if (o_rec.controlEl._sliderBaseline === null) {
+                        if (document.activeElement !== o_rec.controlEl && o_rec.controlEl.value !== String(o_spec.value)) {
+                            o_rec.controlEl.value = o_spec.value;
+                        }
+                        if (o_rec.controlEl.min !== String(o_spec.min)) {
+                            o_rec.controlEl.min = o_spec.min;
+                        }
+                        if (o_rec.controlEl.max !== String(o_spec.max)) {
+                            o_rec.controlEl.max = o_spec.max;
+                        }
+                    }
+                } else if (o_rec.type === 'checkbox') {
+                    o_rec.checked = o_spec.checked;
+                    if (o_rec.controlEl.checked !== o_spec.checked) {
+                        o_rec.controlEl.checked = o_spec.checked;
+                    }
+                }
+                if (typeof o_editor.layoutContentWidget === 'function') {
+                    o_editor.layoutContentWidget(o_rec.contentWidget);
+                }
+            };
+
+            var scanModelWidgets = function(o_model) {
+                if (!o_model || o_model.isDisposed()) {
+                    return [];
+                }
+                var s_text = o_model.getValue();
+                var a_specs = [];
+                INLINE_WIDGET_RE.lastIndex = 0;
+                var o_match;
+                while ((o_match = INLINE_WIDGET_RE.exec(s_text)) !== null) {
+                    if (a_specs.length >= MAX_INLINE_WIDGETS) {
+                        break;
+                    }
+                    var n_end_offset = o_match.index + o_match[0].length;
+                    var o_end_pos = o_model.getPositionAt(n_end_offset);
+                    if (o_match[3] !== undefined) {
+                        var s_transform = normalizeTransform(o_match[2]);
+                        var n_color_offset = o_match.index + o_match[1].length;
+                        a_specs.push({
+                            type: 'color',
+                            offset: n_color_offset,
+                            position: o_model.getPositionAt(n_color_offset),
+                            endPosition: o_end_pos,
+                            hex: computeColorHex(o_match[3], o_match[4], o_match[5], s_transform),
+                            transform: s_transform
+                        });
+                    } else if (o_match[9] !== undefined) {
+                        var n_slider_offset = o_match.index + o_match[6].length;
+                        a_specs.push({
+                            type: 'slider',
+                            offset: n_slider_offset,
+                            position: o_model.getPositionAt(n_slider_offset),
+                            endPosition: o_end_pos,
+                            min: o_match[7] !== undefined ? o_match[7] : '0.0',
+                            max: o_match[8] !== undefined ? o_match[8] : '1.0',
+                            value: o_match[9]
+                        });
+                    } else if (o_match[11] !== undefined) {
+                        var n_cb_offset = o_match.index + o_match[10].length;
+                        a_specs.push({
+                            type: 'checkbox',
+                            offset: n_cb_offset,
+                            position: o_model.getPositionAt(n_cb_offset),
+                            endPosition: o_end_pos,
+                            checked: o_match[11] === 'true'
+                        });
+                    }
+                }
+                return a_specs;
+            };
+
+            var clearDecorationsFromModel = function(o_model) {
+                if (o_model && !o_model.isDisposed() && a_decoration_ids.length > 0) {
+                    o_model.deltaDecorations(a_decoration_ids, []);
+                }
+                a_decoration_ids = [];
+            };
+
+            var refresh = function() {
+                var o_model = o_editor.getModel();
+                if (!o_model || o_model.isDisposed()) {
+                    closeColorPicker();
+                    for (var r = 0; r < a_active_records.length; r++) {
+                        o_editor.removeContentWidget(a_active_records[r].contentWidget);
+                    }
+                    a_active_records = [];
+                    a_decoration_ids = [];
+                    return;
+                }
+
+                for (var p = 0; p < a_active_records.length; p++) {
+                    var o_existing_rec = a_active_records[p];
+                    if (o_existing_rec.decorationId && typeof o_model.getDecorationRange === 'function') {
+                        var o_dec_range = o_model.getDecorationRange(o_existing_rec.decorationId);
+                        if (o_dec_range) {
+                            o_existing_rec.position = {
+                                lineNumber: o_dec_range.startLineNumber,
+                                column: o_dec_range.startColumn
+                            };
+                        }
+                    }
+                }
+
+                var a_specs = scanModelWidgets(o_model);
+                var a_used = new Array(a_active_records.length);
+                var a_next_records = new Array(a_specs.length);
+
+                var findMatchIndex = function(o_spec, f_predicate) {
+                    for (var i = 0; i < a_active_records.length; i++) {
+                        if (a_used[i]) {
+                            continue;
+                        }
+                        if (f_predicate(a_active_records[i], o_spec)) {
+                            return i;
+                        }
+                    }
+                    return -1;
+                };
+
+                // Pass 1: preserve active gestures (open color picker or active slider drag)
+                for (var s1 = 0; s1 < a_specs.length; s1++) {
+                    var o_spec1 = a_specs[s1];
+                    var n_idx1 = findMatchIndex(o_spec1, function(rec, spec) {
+                        if (rec.type !== spec.type || rec.position.lineNumber !== spec.position.lineNumber) {
+                            return false;
+                        }
+                        if (rec.type === 'color' && rec.controlEl._colorPicker) {
+                            return true;
+                        }
+                        if (rec.type === 'slider' && rec.controlEl._sliderBaseline !== null && rec.min === spec.min && rec.max === spec.max) {
+                            return true;
+                        }
+                        return false;
+                    });
+                    if (n_idx1 !== -1) {
+                        a_used[n_idx1] = true;
+                        a_next_records[s1] = a_active_records[n_idx1];
+                    }
+                }
+
+                // Pass 2: match exact (type, lineNumber, column)
+                for (var s2 = 0; s2 < a_specs.length; s2++) {
+                    if (a_next_records[s2]) {
+                        continue;
+                    }
+                    var o_spec2 = a_specs[s2];
+                    var n_idx2 = findMatchIndex(o_spec2, function(rec, spec) {
+                        return (
+                            rec.type === spec.type &&
+                            rec.position.lineNumber === spec.position.lineNumber &&
+                            rec.position.column === spec.position.column
+                        );
+                    });
+                    if (n_idx2 !== -1) {
+                        a_used[n_idx2] = true;
+                        a_next_records[s2] = a_active_records[n_idx2];
+                    }
+                }
+
+                // Pass 3: match same type and lineNumber
+                for (var s3 = 0; s3 < a_specs.length; s3++) {
+                    if (a_next_records[s3]) {
+                        continue;
+                    }
+                    var o_spec3 = a_specs[s3];
+                    var n_idx3 = findMatchIndex(o_spec3, function(rec, spec) {
+                        return rec.type === spec.type && rec.position.lineNumber === spec.position.lineNumber;
+                    });
+                    if (n_idx3 !== -1) {
+                        a_used[n_idx3] = true;
+                        a_next_records[s3] = a_active_records[n_idx3];
+                    }
+                }
+
+                // Remove unmatched old widgets
+                for (var u = 0; u < a_active_records.length; u++) {
+                    if (!a_used[u]) {
+                        var o_old = a_active_records[u];
+                        if (o_old.controlEl && o_old.controlEl._colorPicker) {
+                            closeColorPicker();
+                        }
+                        o_editor.removeContentWidget(o_old.contentWidget);
+                    }
+                }
+
+                var n_stickiness = (window.monaco.editor.TrackedRangeStickiness && window.monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges) || 1;
+                var n_cursor_stop = (window.monaco.editor.InjectedTextCursorStops && window.monaco.editor.InjectedTextCursorStops.None) || 3;
+                var a_new_dec_specs = [];
+
+                for (var s = 0; s < a_specs.length; s++) {
+                    var o_spec = a_specs[s];
+                    a_new_dec_specs.push({
+                        range: new window.monaco.Range(
+                            o_spec.position.lineNumber,
+                            o_spec.position.column,
+                            o_spec.endPosition.lineNumber,
+                            o_spec.endPosition.column
+                        ),
+                        options: {
+                            description: 'ste-inline-widget-slot',
+                            stickiness: n_stickiness,
+                            before: {
+                                content: '\u00a0',
+                                inlineClassName: 'ste-monaco-widget-slot ste-monaco-widget-slot-' + o_spec.type,
+                                inlineClassNameAffectsLetterSpacing: true,
+                                cursorStops: n_cursor_stop
+                            }
+                        }
+                    });
+                }
+
+                var a_new_dec_ids = o_model.deltaDecorations(a_decoration_ids, a_new_dec_specs);
+
+                for (var w = 0; w < a_specs.length; w++) {
+                    var o_widget_spec = a_specs[w];
+                    if (a_next_records[w]) {
+                        updateWidgetRecord(a_next_records[w], o_widget_spec);
+                    } else {
+                        a_next_records[w] = createWidgetRecord(o_widget_spec, o_model);
+                    }
+                    a_next_records[w].decorationId = a_new_dec_ids[w] || null;
+                }
+
+                a_active_records = a_next_records;
+                a_decoration_ids = a_new_dec_ids;
+            };
+
+            o_editor.onDidChangeModelContent(function(e) {
+                o_live_edit.sync(e, o_editor.getModel());
+                refresh();
+            });
+
+            if (typeof o_editor.onDidChangeModel === 'function') {
+                o_editor.onDidChangeModel(function(e) {
+                    closeColorPicker();
+                    if (e && e.oldModelUrl && window.monaco.editor.getModel) {
+                        var o_old_model = window.monaco.editor.getModel(e.oldModelUrl);
+                        if (o_old_model && !o_old_model.isDisposed()) {
+                            clearDecorationsFromModel(o_old_model);
+                        }
+                    } else {
+                        a_decoration_ids = [];
+                    }
+                    for (var r = 0; r < a_active_records.length; r++) {
+                        o_editor.removeContentWidget(a_active_records[r].contentWidget);
+                    }
+                    a_active_records = [];
+                    refresh();
+                });
+            }
+
+            if (typeof o_editor.onDidChangeConfiguration === 'function') {
+                o_editor.onDidChangeConfiguration(function() {
+                    var n_lh = getEditorLineHeight();
+                    for (var i = 0; i < a_active_records.length; i++) {
+                        a_active_records[i].domNode.style.height = n_lh + 'px';
+                        if (typeof o_editor.layoutContentWidget === 'function') {
+                            o_editor.layoutContentWidget(a_active_records[i].contentWidget);
+                        }
+                    }
+                });
+            }
+
+            var o_dom_node = typeof o_editor.getDomNode === 'function' ? o_editor.getDomNode() : null;
+            if (o_dom_node) {
+                o_dom_node.addEventListener('keydown', function(e) {
+                    if (!o_live_edit.inGesture()) {
+                        return;
+                    }
+                    var b_mod = /Mac/i.test(navigator.platform) ? e.metaKey : e.ctrlKey;
+                    var s_key = (e.key || '').toLowerCase();
+                    if (b_mod && (s_key === 'z' || s_key === 'y')) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                    }
+                }, true);
+            }
+
+            refresh();
+
+            return {
+                refresh: refresh,
+                closeColorPicker: closeColorPicker,
+                isLiveEditActive: function() {
+                    return o_live_edit.isActive();
+                },
+                isInGesture: function() {
+                    return o_live_edit.inGesture();
+                },
+                endLiveEdit: function() {
+                    o_live_edit.end();
+                },
+                cancelLiveEdit: function() {
+                    o_live_edit.cancel();
+                },
+                deactivate: function() {
+                    o_live_edit.end();
+                }
+            };
+        },
+
+        refreshInlineWidgets: function() {
+            if (this.inlineWidgets && typeof this.inlineWidgets.refresh === 'function') {
+                this.inlineWidgets.refresh();
+            }
+        },
+
+        deactivateInlineWidgets: function() {
+            if (this.inlineWidgets && typeof this.inlineWidgets.deactivate === 'function') {
+                this.inlineWidgets.deactivate();
+            }
+        },
+
         loadMonacoEditor: function(monacoAssetsData) {
             if (this.b_monaco_initialized) {
                 return;
@@ -2428,7 +3955,7 @@
 
                 var n_validate_timer = null;
                 self.o_editor_monaco.onDidChangeModelContent(function() {
-                    if (self.b_live_validation_throttled) {
+                    if (self.b_live_validation_throttled || (self.inlineWidgets && self.inlineWidgets.isInGesture())) {
                         return;
                     }
                     clearTimeout(n_validate_timer);
@@ -2436,6 +3963,8 @@
                         self.validateShaderLive(self.o_editor_monaco);
                     }, self.n_live_debounce_ms || 800);
                 });
+
+                self.inlineWidgets = self.setupInlineWidgets(self.o_editor_monaco);
 
                 var a_compile_keys = [
                     window.monaco.KeyMod.Alt | window.monaco.KeyCode.Enter
@@ -2557,11 +4086,37 @@
                 window.require(['vs/editor/editor.main'], registerEditorEvents);
             };
 
+            if (window.ShaderToy && window.ShaderToy.prototype && typeof window.ShaderToy.prototype.SetShaderFromEditor === 'function') {
+                var f_SetShaderFromEditor_old = window.ShaderToy.prototype.SetShaderFromEditor;
+                window.ShaderToy.prototype.SetShaderFromEditor = function(b_force_compile, b_from_script) {
+                    var b_force = b_force_compile;
+                    if (self.inlineWidgets && typeof self.inlineWidgets.isLiveEditActive === 'function' && self.inlineWidgets.isLiveEditActive()) {
+                        self.inlineWidgets.cancelLiveEdit();
+                        b_force = true;
+                    }
+                    return f_SetShaderFromEditor_old.call(this, b_force, b_from_script);
+                };
+            }
+
+            if (window.ShaderToy && window.ShaderToy.prototype && typeof window.ShaderToy.prototype.KillPass === 'function') {
+                var f_KillPass_old = window.ShaderToy.prototype.KillPass;
+                window.ShaderToy.prototype.KillPass = function(n_id) {
+                    if (self.inlineWidgets && typeof self.inlineWidgets.isLiveEditActive === 'function' && self.inlineWidgets.isLiveEditActive()) {
+                        self.inlineWidgets.cancelLiveEdit();
+                    }
+                    return f_KillPass_old.call(this, n_id);
+                };
+            }
+
             if (window.ShaderToy && window.ShaderToy.prototype && typeof window.ShaderToy.prototype.ChangePass === 'function') {
                 var f_ChangePass_old = window.ShaderToy.prototype.ChangePass;
                 window.ShaderToy.prototype.ChangePass = function(n_id) {
                     var n_prev_active_doc = this.mActiveDoc;
                     var b_monaco_active = self.isMonacoSelected();
+
+                    if (b_monaco_active && self.inlineWidgets && typeof self.inlineWidgets.endLiveEdit === 'function') {
+                        self.inlineWidgets.endLiveEdit();
+                    }
 
                     if (b_monaco_active && self.o_editor_monaco && self.o_editor_monaco.getModel) {
                         if (!self.o_view_states) {
@@ -2583,6 +4138,7 @@
                                 if (self.o_view_states && self.o_view_states[n_id]) {
                                     self.o_editor_monaco.restoreViewState(self.o_view_states[n_id]);
                                 }
+                                self.refreshInlineWidgets();
                                 self.o_editor_monaco.focus();
                             }
                         }
@@ -2703,6 +4259,10 @@
                 '                <div class="msm-feat-card">',
                 '                    <strong>📝 IntelliSense & Signature Help</strong>',
                 '                    <p>Auto-completion for GLSL built-ins, types, snippets, and live parameter hints with function overloads.</p>',
+                '                </div>',
+                '                <div class="msm-feat-card">',
+                '                    <strong>🎨 Inline Widgets</strong>',
+                '                    <p>Live inline controls for <code>/*color*/vec3(...)</code>, <code>/*slider min=0 max=1*/</code>, and <code>/*checkbox*/</code> with zero-recompile uniform updates.</p>',
                 '                </div>',
                 '            </div>',
                 '        </div>',

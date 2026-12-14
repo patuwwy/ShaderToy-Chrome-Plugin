@@ -1,5 +1,8 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.9 (14-12-2026)
+    - Add inline editor widgets support in the Monaco Editor (`/*color*/`, `/*color transform=gamma|srgb*/`, `/*slider*/`, `/*slider min=... max=...*/`, and `/*checkbox*/`), including a custom HSV/RGB/Hex color picker popup with color-space transforms, single-undo gesture commits, and zero-recompile live uniform updates via Shadertoy's `mEffect` live-uniform API.
+
 - 0.16.8 (13-12-2026)
     - Fix `Alt + Left/Right` tab skipping in the regular editor ([Issue #243](https://github.com/patuwwy/ShaderToy-Chrome-Plugin/issues/243)) by scoping Monaco `addAction()` keybindings to `editorTextFocus`, guarding `run()` with `isMonacoSelected()`, and stopping propagation on `.monaco-editor` keydown.
 

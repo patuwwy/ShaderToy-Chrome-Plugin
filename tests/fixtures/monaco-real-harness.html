@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <title>ShaderToy Real Monaco Test Harness</title>
+    <link rel="stylesheet" href="../../app/add-ons/monaco/min/vs/editor/editor.main.css">
+    <link rel="stylesheet" href="../../app/style.css">
+    <script src="../../app/shadertoy-preload.js"></script>
+    <script>
+        (function initRealMonacoHarness() {
+            if (!window.location.href.match(/(.com\/view|.com\/new)/)) {
+                try {
+                    history.replaceState(null, '', window.location.pathname + window.location.search + '#.com/view');
+                } catch (e) {
+                    window.location.hash = '.com/view';
+                }
+            }
+
+            window.gThemeName = 'dark';
+            window.gShaderID = 'fctXRf';
+            window.getRealTime = function() {
+                return window.performance ? window.performance.now() : Date.now();
+            };
+
+            window.MonacoEnvironment = {
+                getWorker: function() {
+                    throw new Error('Use main-thread Monaco worker fallback in file:// harness');
+                }
+            };
+
+            function Effect() {}
+            Effect.prototype.Paint = function() {};
+            Effect.prototype.RequestFrame = function() {};
+            Effect.prototype.Resize = function() {};
+            Effect.prototype.ResizeBuffers = function() {};
+            Effect.prototype.SetSize = function() {};
+            window.Effect = Effect;
+
+            function EffectPass() {}
+            EffectPass.prototype.Paint = function() {};
+            EffectPass.prototype.Create = function() {};
+            window.EffectPass = EffectPass;
+
+            function ShaderToy() {}
+            ShaderToy.prototype.ChangePass = function(id) {
+                this.mActiveDoc = id;
+                var tabs = document.querySelectorAll('#passTabs > .tab');
+                tabs.forEach(function(t, idx) {
+                    if (t.id === 'tab' + id || idx === id) {
+                        t.classList.add('selected');
+                    } else {
+                        t.classList.remove('selected');
+                    }
+                });
+            };
+            ShaderToy.prototype.SetShaderFromEditor = function(forceRecompile, fromScript) {
+                this._compileCalls.push({
+                    forceRecompile: Boolean(forceRecompile),
+                    fromScript: Boolean(fromScript),
+                    activeDoc: this.mActiveDoc
+                });
+            };
+            ShaderToy.prototype.KillPass = function(id) {
+                this._killPassCalls.push(id);
+            };
+            ShaderToy.prototype.SetErrors = function() {};
+            ShaderToy.prototype.SetErrorsGlobal = function() {};
+            window.ShaderToy = ShaderToy;
+
+            var vsBaseUrl = new URL('../../app/add-ons/monaco/min/vs', window.location.href).href;
+            var loaderUrl = new URL('../../app/add-ons/monaco/loader.min.js', window.location.href).href;
+
+            window.addEventListener('message', function(event) {
+                if (event.data && event.data.type === 'RequestMonacoAssetsData') {
+                    window.postMessage({
+                        type: 'MonacoAssetsData',
+                        cfg: {
+                            monacoLoader: loaderUrl,
+                            monacoEditorVSPath: vsBaseUrl
+                        }
+                    }, '*');
+                }
+            });
+        })();
+    </script>
+    <style>
+        body {
+            margin: 0;
+            padding: 16px;
+            background: #111;
+            color: #eee;
+            font-family: Tahoma, Arial, sans-serif;
+        }
+        #editorManager, #passTabs {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 8px;
+        }
+        #passTabs .tab {
+            padding: 4px 10px;
+            background: #222;
+            border: 1px solid #333;
+            cursor: pointer;
+        }
+        #passTabs .tab.selected {
+            background: #333;
+            border-color: #4a7aa8;
+        }
+        #editor {
+            width: 900px;
+            height: 460px;
+            border: 1px solid #333;
+            position: relative;
+        }
+        .CodeMirror, .monaco-editor {
+            width: 100%;
+            height: 100%;
+        }
+    </style>
+</head>
+<body>
+    <div id="header"><div id="headerBlock2"><span></span></div></div>
+    <div id="sPlayer" class="blockPlayer">
+        <canvas id="demogl" class="playerCanvas" width="400" height="225"></canvas>
+        <div id="playerControls" class="playerControls">
+            <img id="myPauseButton" class="formButton" src="/img/pause.png" alt="Pause">
+            <img id="myResetButton" class="formButton" src="/img/reset.png" alt="Reset">
+            <span id="myTime">0.00</span>
+            <span id="myFps">60.0 fps</span>
+            <span id="myResolution">400x225</span>
+        </div>
+    </div>
+    <div id="shaderInfo">
+        <div id="shaderTitle">Inline Widgets Test</div>
+        <div id="shaderAuthor">by <a href="/user/test">test</a></div>
+        <div id="shaderDescription"></div>
+        <input id="shaderTags" type="text" value="test">
+        <div id="shaderButtons">
+            <input type="button" id="saveButton" value="Save">
+            <input type="button" id="forkButton" value="Fork">
+        </div>
+    </div>
+    <div class="blockEditor">
+        <div id="editorManager">
+            <div class="tab selected"><label>Orginal Shadertoy Editor</label></div>
+            <div class="tab monaco"><label>Monaco</label></div>
+        </div>
+        <div id="passTabs">
+            <div id="tab0" class="tab selected">Image</div>
+            <div id="tab1" class="tab">Common</div>
+            <div id="tab2" class="tab">Buffer A</div>
+        </div>
+        <div id="editor">
+            <div class="CodeMirror"></div>
+        </div>
+        <div id="editorControls">
+            <div id="compileButton" class="formButton">Compile</div>
+        </div>
+    </div>
+
+    <script>
+        (function initMockShaderToy() {
+            var canvas = document.getElementById('demogl');
+            var gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+
+            var defaultImageCode = [
+                'void mainImage(out vec4 fragColor, in vec2 fragCoord) {',
+                '    const vec3 colHair = /*color*/vec3(0.737, 0.268, 0.207);',
+                '    const vec3 colGamma = /*color transform=gamma*/vec3(0.250, 0.500, 0.750);',
+                '    const vec3 colSrgb = /*color transform=srgb*/vec3(0.100, 0.400, 0.800);',
+                '    float radius = /*slider min=0.05 max=0.4*/0.18125;',
+                '    float weight = /*slider*/0.5;',
+                '    bool enabled = /*checkbox*/true;',
+                '    fragColor = vec4(enabled ? colHair * weight + radius : colGamma + colSrgb, 1.0);',
+                '}'
+            ].join('\n');
+
+            var defaultCommonCode = [
+                '// Common pass',
+                'const float kCommonVal = /*slider min=0.0 max=2.0*/1.25;',
+                'const vec3 kCommonCol = /*color*/vec3(0.200, 0.300, 0.400);'
+            ].join('\n');
+
+            var defaultBufferCode = [
+                'void mainImage(out vec4 fragColor, in vec2 fragCoord) {',
+                '    fragColor = vec4(/*slider*/0.25);',
+                '}'
+            ].join('\n');
+
+            function makePass(code) {
+                return {
+                    mHeader: '',
+                    mSource: code,
+                    mDirty: false,
+                    mDocs: {
+                        text: code,
+                        getValue: function() { return this.text; },
+                        setValue: function(v) { this.text = v; }
+                    }
+                };
+            }
+
+            var liveUniformCalls = [];
+            var compileCalls = [];
+            var killPassCalls = [];
+            var nativeLiveEditEnded = 0;
+            var nativeLiveActive = false;
+
+            var gShaderToy = {
+                mState: 1,
+                mActiveDoc: 0,
+                mNeedsSave: false,
+                mIsPaused: false,
+                mCanvas: canvas,
+                _compileCalls: compileCalls,
+                _killPassCalls: killPassCalls,
+                mPass: [
+                    makePass(defaultImageCode),
+                    makePass(defaultCommonCode),
+                    makePass(defaultBufferCode)
+                ],
+                mCodeEditor: {
+                    hasFocus: function() { return false; },
+                    focus: function() {},
+                    refresh: function() {},
+                    getDoc: function() { return gShaderToy.mPass[gShaderToy.mActiveDoc].mDocs; },
+                    swapDoc: function() {},
+                    getValue: function() { return gShaderToy.mPass[gShaderToy.mActiveDoc].mDocs.getValue(); },
+                    setValue: function(v) { gShaderToy.mPass[gShaderToy.mActiveDoc].mDocs.setValue(v); }
+                },
+                mLiveEdit: {
+                    isActive: function() { return nativeLiveActive; },
+                    setActive: function(v) { nativeLiveActive = Boolean(v); },
+                    end: function() {
+                        nativeLiveActive = false;
+                        nativeLiveEditEnded++;
+                    },
+                    getEndCount: function() { return nativeLiveEditEnded; }
+                },
+                mEffect: {
+                    mGLContext: gl,
+                    mPasses: [
+                        { mType: 'image', mInputs: [] },
+                        { mType: 'common', mInputs: [] },
+                        { mType: 'buffer', mInputs: [] }
+                    ],
+                    BeginLiveUniform: function(passId, name, type, value, code, cb) {
+                        liveUniformCalls.push({
+                            fn: 'BeginLiveUniform',
+                            passId: passId,
+                            name: name,
+                            type: type,
+                            value: value.slice(),
+                            code: code
+                        });
+                        if (typeof cb === 'function') cb(true);
+                    },
+                    UpdateLiveUniform: function(passId, name, value) {
+                        liveUniformCalls.push({
+                            fn: 'UpdateLiveUniform',
+                            passId: passId,
+                            name: name,
+                            value: value.slice()
+                        });
+                    },
+                    EndLiveUniform: function(passId, names, code, cb) {
+                        liveUniformCalls.push({
+                            fn: 'EndLiveUniform',
+                            passId: passId,
+                            names: names.slice(),
+                            code: code
+                        });
+                        if (typeof cb === 'function') cb(true);
+                    },
+                    CancelLiveUniform: function(passId, names) {
+                        liveUniformCalls.push({
+                            fn: 'CancelLiveUniform',
+                            passId: passId,
+                            names: names.slice()
+                        });
+                    },
+                    GetError: function() { return false; },
+                    GetErrorStr: function() { return ''; },
+                    GetErrorGlobal: function() { return ''; },
+                    RequestFrame: function() {}
+                },
+                _liveUniformCalls: liveUniformCalls
+            };
+
+            Object.setPrototypeOf(gShaderToy, window.ShaderToy.prototype);
+            window.gShaderToy = gShaderToy;
+
+            var editorTabs = document.querySelectorAll('#editorManager > .tab');
+            editorTabs[0].addEventListener('click', function() {
+                if (window.ToyPlug && window.ToyPlug.editPage && window.ToyPlug.editPage.f_display_editor) {
+                    window.ToyPlug.editPage.f_display_editor('#editor .CodeMirror', false);
+                }
+            });
+            editorTabs[1].addEventListener('click', function() {
+                if (window.ToyPlug && window.ToyPlug.editPage && window.ToyPlug.editPage.f_display_editor) {
+                    window.ToyPlug.editPage.f_display_editor('#editor .monaco-editor', true);
+                }
+            });
+
+            var passTabs = document.querySelectorAll('#passTabs > .tab');
+            passTabs.forEach(function(tab, index) {
+                tab.addEventListener('click', function() {
+                    gShaderToy.ChangePass(index);
+                });
+            });
+        })();
+    </script>
+    <script src="../../app/scripts/node-sanitize-filename.js"></script>
+    <script src="../../app/scripts/jszip-3.1.5.js"></script>
+    <script src="../../app/scripts/webm-muxer.js"></script>
+    <script src="../../app/shadertoy-plugin.js"></script>
+    <script src="../../app/add-ons/shadertoy-plugin-monaco.js"></script>
+</body>
+</html>

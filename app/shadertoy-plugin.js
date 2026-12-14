@@ -1639,6 +1639,9 @@
             }
 
             if (!monaco && b_was_monaco) {
+                if (o_monaco && typeof o_monaco.deactivateInlineWidgets === 'function') {
+                    o_monaco.deactivateInlineWidgets();
+                }
                 if (this.forceSyncMonacoToActiveDoc) {
                     this.forceSyncMonacoToActiveDoc();
                 } else if (o_monaco && o_monaco.forceSyncMonacoToActiveDoc) {
@@ -1653,6 +1656,10 @@
             }
 
             var st = getShaderToy();
+
+            if (monaco && st && st.mLiveEdit && typeof st.mLiveEdit.isActive === 'function' && st.mLiveEdit.isActive()) {
+                st.mLiveEdit.end();
+            }
 
             if (!monaco && st && st.mCodeEditor && st.mPass[st.mActiveDoc]) {
                 var o_active_doc = st.mPass[st.mActiveDoc].mDocs;
@@ -1700,6 +1707,9 @@
             if (monaco && o_monaco_editor) {
                 if (o_monaco_editor.layout) {
                     o_monaco_editor.layout();
+                }
+                if (o_monaco && typeof o_monaco.refreshInlineWidgets === 'function') {
+                    o_monaco.refreshInlineWidgets();
                 }
                 if (o_monaco_editor.focus) {
                     o_monaco_editor.focus();
