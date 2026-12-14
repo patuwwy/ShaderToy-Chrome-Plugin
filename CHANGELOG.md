@@ -1,5 +1,9 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.10 (14-12-2026)
+    - Scope profile page enhancements (`TilesView`, `SortableShaderList`, `ShaderDownload`) strictly to the shaders tab (`/profile/?show=shaders`) so other profile tabs like `/profile/?show=config` are no longer overridden.
+    - Sync alternate profile tiles view (`TilesView`) with filtered, hidden, removed, or reordered shader rows on `/profile/?show=shaders`.
+
 - 0.16.9 (14-12-2026)
     - Add inline editor widgets support in the Monaco Editor (`/*color*/`, `/*color transform=gamma|srgb*/`, `/*slider*/`, `/*slider min=... max=...*/`, and `/*checkbox*/`), including a custom HSV/RGB/Hex color picker popup with color-space transforms, single-undo gesture commits, and zero-recompile live uniform updates via Shadertoy's `mEffect` live-uniform API.
 

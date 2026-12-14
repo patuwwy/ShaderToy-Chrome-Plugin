@@ -88,6 +88,58 @@
             row.querySelector('a');
     }
 
+    function isElementVisible(el) {
+        var current = el;
+
+        if (!el || el.isConnected === false) {
+            return false;
+        }
+
+        while (current && current !== document.body && current !== document.documentElement) {
+            if (current.hidden) {
+                return false;
+            }
+            if (typeof window.getComputedStyle === 'function') {
+                var style = window.getComputedStyle(current);
+                if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+                    return false;
+                }
+            } else if (current.style && (current.style.display === 'none' || current.style.visibility === 'hidden')) {
+                return false;
+            }
+            current = current.parentElement;
+        }
+
+        return true;
+    }
+
+    function isShadersTabUrl() {
+        var search = (window.location && window.location.search) || '';
+        var show = '';
+
+        if (typeof window.URLSearchParams === 'function') {
+            show = new window.URLSearchParams(search).get('show') || '';
+        } else {
+            var match = search.match(/[?&]show=([^&]*)/i);
+            show = match ? decodeURIComponent(match[1]) : '';
+        }
+
+        return !show || show.toLowerCase() === 'shaders';
+    }
+
+    function hasVisibleShadersContainer() {
+        var divShaders = document.getElementById('divShaders');
+        return Boolean(divShaders && isElementVisible(divShaders));
+    }
+
+    function isShadersTab() {
+        return isShadersTabUrl() && hasVisibleShadersContainer();
+    }
+
+    function getVisibleShaderRows() {
+        return helpers.collectionToArray(getShaderRows()).filter(isElementVisible);
+    }
+
     /**
      * Gets shader's preview image by id.
      *
@@ -106,19 +158,23 @@
      */
     class SortableShaderList {
         constructor() {
+            var attempts = 0,
+                maxAttempts = 50;
+
             // Need to wait for user's shaders to load.
             // This is a hot fix.
             (function waitForShaders() {
-                if (getModernShaderRows().length) {
+                if (!isShadersTab() || getModernShaderRows().length) {
                     return;
                 }
                 if (document.querySelectorAll('#divShaders tr + tr').length) {
                     this.rebuildList();
-                } else {
+                } else if (attempts < maxAttempts) {
+                    attempts += 1;
                     setTimeout(waitForShaders.bind(this), 200);
                 }
             }.call(this));
-            if (!getModernShaderRows().length) {
+            if (isShadersTab() && !getModernShaderRows().length) {
                 this.rebuildList();
             }
         }
@@ -165,33 +221,43 @@
      */
     class TilesView {
         constructor() {
+            this.contentEl = null;
+            this.tilesWrapper = null;
+            this.secondHeaderElement = null;
+            this.observer = null;
+            this.syncTimer = null;
+            this.hasMounted = false;
+            this.lastRenderSignature = null;
+            this.userShaders = [];
+            this.boundScheduleSync = this.scheduleSync.bind(this);
+            this.boundHandleLocationChange = this.handleLocationChange.bind(this);
             this.init();
         }
         /**
          * Initializes component.
          */
         init() {
-            document.body.classList.add('alternate-profile');
+            var contentEl = document.getElementById('content'),
+                attempts = 0,
+                maxAttempts = 50;
 
-            this.tilesWrapper = document.createElement('div');
-            this.tilesWrapper.classList.add('tiles-wrapper');
-
-            divUser = document.querySelector('#content .divUser');
-
-            var contentEl = document.getElementById('content');
-            if (!contentEl) {
+            if (!isShadersTab() || !contentEl) {
                 return;
             }
 
-            contentEl.insertBefore(this.tilesWrapper, divUser);
+            this.contentEl = contentEl;
+            this.sync();
+            this.observeChanges();
 
             // Need to wait for user's shaders to load.
             // This is a hot fix.
             (function waitForShaders() {
-                if (getShaderRows().length) {
-                    this.userShaders = this.getShaders();
-                    this.addSecondHeader();
-                } else {
+                if (this.hasMounted || !isShadersTab()) {
+                    return;
+                }
+                this.sync();
+                if (!this.hasMounted && attempts < maxAttempts) {
+                    attempts += 1;
                     setTimeout(waitForShaders.bind(this), 200);
                 }
             }.call(this));
@@ -199,11 +265,45 @@
             //document.body.style = 'overflow: visible';
         }
         /**
-         * Parses all shaders from table and converts each to ShaderTile instance.
-         *
-         * @returns {ShaderTile[]}
+         * Mounts alternate profile wrapper and body class when shaders are available.
          */
-        getShaders() {
+        mount() {
+            if (this.hasMounted || !this.contentEl) {
+                return;
+            }
+            document.body.classList.add('alternate-profile');
+
+            this.tilesWrapper = document.createElement('div');
+            this.tilesWrapper.classList.add('tiles-wrapper');
+
+            divUser = document.querySelector('#content .divUser');
+            this.contentEl.insertBefore(this.tilesWrapper, divUser);
+            this.hasMounted = true;
+        }
+        /**
+         * Unmounts alternate profile wrapper and header bar.
+         */
+        unmount() {
+            document.body.classList.remove('alternate-profile');
+            if (this.tilesWrapper && this.tilesWrapper.parentNode) {
+                this.tilesWrapper.parentNode.removeChild(this.tilesWrapper);
+            }
+            if (this.secondHeaderElement && this.secondHeaderElement.parentNode) {
+                this.secondHeaderElement.parentNode.removeChild(this.secondHeaderElement);
+            }
+            this.tilesWrapper = null;
+            this.secondHeaderElement = null;
+            this.hasMounted = false;
+            this.lastRenderSignature = null;
+            this.userShaders = [];
+        }
+        /**
+         * Extracts normalized shader metadata from row elements.
+         *
+         * @param {HTMLElement[]} rows
+         * @returns {object[]}
+         */
+        extractShaderEntries(rows) {
             var headerCells = getShaderHeaderCells(),
                 statusColIndex = -1;
 
@@ -214,8 +314,7 @@
                 }
             }
 
-            return helpers
-                .collectionToArray(getShaderRows())
+            return rows
                 .map(function parseRow(tr) {
                     var linkElement = getShaderLinkElement(tr);
                     if (!linkElement || !linkElement.getAttribute('href')) {
@@ -230,36 +329,126 @@
                                 : null),
                         status = statusCell ? statusCell.textContent.trim() : 'unknown';
 
-                    return new ShaderTile(
-                        {
-                            id: link.replace('/view/', ''),
-                            link: link,
-                            title: linkElement.textContent.trim(),
-                            statusOrginal: status,
-                            status: status
-                                .replace(/(\s+|\+)/g, '')
-                                .toLowerCase()
-                        },
-                        this
-                    );
-                }, this)
+                    return {
+                        id: link.replace('/view/', ''),
+                        link: link,
+                        title: linkElement.textContent.trim(),
+                        statusOrginal: status,
+                        status: status
+                            .replace(/(\s+|\+)/g, '')
+                            .toLowerCase()
+                    };
+                })
                 .filter(Boolean);
+        }
+        /**
+         * Parses all shaders from table and converts each to ShaderTile instance.
+         *
+         * @param {object[]} [entries]
+         * @returns {ShaderTile[]}
+         */
+        getShaders(entries) {
+            var shaderEntries = entries || this.extractShaderEntries(getVisibleShaderRows());
+
+            return shaderEntries.map(entry => new ShaderTile(entry, this));
+        }
+        /**
+         * Reconciles tile view with current visible/filtered shader rows.
+         */
+        sync() {
+            var entries,
+                signature;
+
+            if (!isShadersTab()) {
+                if (this.hasMounted) {
+                    this.unmount();
+                }
+                return;
+            }
+
+            entries = this.extractShaderEntries(getVisibleShaderRows());
+            if (!this.hasMounted) {
+                if (!entries.length) {
+                    return;
+                }
+                this.mount();
+            }
+
+            signature = JSON.stringify(entries);
+            if (signature === this.lastRenderSignature) {
+                return;
+            }
+
+            this.lastRenderSignature = signature;
+            this.tilesWrapper.textContent = '';
+            this.userShaders = this.getShaders(entries);
+            this.addSecondHeader();
+        }
+        /**
+         * Debounces sync updates triggered by DOM mutations or filter controls.
+         *
+         * @param {Event} [event]
+         */
+        scheduleSync(event) {
+            if (event && this.tilesWrapper && event.target && this.tilesWrapper.contains(event.target)) {
+                return;
+            }
+            if (this.syncTimer) {
+                clearTimeout(this.syncTimer);
+            }
+            this.syncTimer = setTimeout(() => {
+                this.syncTimer = null;
+                this.sync();
+            }, 30);
+        }
+        handleLocationChange() {
+            this.sync();
+        }
+        /**
+         * Observes shader list mutations and filter UI interactions.
+         */
+        observeChanges() {
+            var divShaders = document.getElementById('divShaders'),
+                filterScope = document.querySelector('#content .divUser') || this.contentEl;
+
+            if (divShaders && typeof window.MutationObserver === 'function') {
+                this.observer = new window.MutationObserver(this.boundScheduleSync);
+                this.observer.observe(divShaders, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true
+                });
+            }
+
+            if (filterScope) {
+                filterScope.addEventListener('input', this.boundScheduleSync, true);
+                filterScope.addEventListener('change', this.boundScheduleSync, true);
+                filterScope.addEventListener('click', this.boundScheduleSync, true);
+            }
+
+            window.addEventListener('popstate', this.boundHandleLocationChange);
         }
         /**
          * Adds header with links to shaders' groups.
          */
         addSecondHeader() {
-            var secondHeaderElement = document.createElement('div'),
-                headerAnchors = [],
+            var headerAnchors = [],
                 originalPartAnchor = document.createElement('a');
+
+            if (!this.secondHeaderElement) {
+                this.secondHeaderElement = document.createElement('div');
+                this.secondHeaderElement.classList.add('toyPlugHeader');
+                document.body.prepend(this.secondHeaderElement);
+            }
+
+            this.secondHeaderElement.textContent = '';
 
             originalPartAnchor.setAttribute('href', '#userData');
             originalPartAnchor.textContent = 'Original part';
             headerAnchors.push(originalPartAnchor);
             helpers
-                .collectionToArray(
-                    document.querySelectorAll('.tiles-wrapper > ul')
-                )
+                .collectionToArray(this.tilesWrapper.children)
+                .filter(el => el.tagName === 'UL')
                 .forEach((tilesList, i) => {
                     var attr = tilesList.getAttribute('data-status'),
                         anchor = document.createElement('a');
@@ -269,11 +458,9 @@
                     anchor.textContent = attr;
                     headerAnchors.push(anchor);
                 });
-            secondHeaderElement.classList.add('toyPlugHeader');
-            headerAnchors.forEach((anchor) => {
-                secondHeaderElement.appendChild(anchor);
+            headerAnchors.forEach(anchor => {
+                this.secondHeaderElement.appendChild(anchor);
             });
-            document.body.prepend(secondHeaderElement);
         }
     }
 
@@ -470,6 +657,10 @@
             }
 
             if (document.head.textContent) {
+                if (!isShadersTab()) {
+                    return;
+                }
+
                 this.sortableShaderList = new SortableShaderList();
 
                 if (state.alternateProfile) {

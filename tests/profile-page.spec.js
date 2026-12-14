@@ -311,7 +311,7 @@ test.describe('Priority 3: Profile Page Tests', () => {
 </html>`;
         }
 
-        async function setupModernProfilePage(page, steState) {
+        async function setupModernProfilePage(page, steState, { url = 'https://www.shadertoy.com/profile/?show=shaders', html = buildModernProfileHtml() } = {}) {
             await page.addInitScript(state => {
                 window.localStorage.setItem('STE-state', JSON.stringify(state));
             }, steState);
@@ -324,11 +324,11 @@ test.describe('Priority 3: Profile Page Tests', () => {
                 await route.fulfill({
                     status: 200,
                     contentType: 'text/html',
-                    body: buildModernProfileHtml()
+                    body: html
                 });
             });
 
-            await page.goto('https://www.shadertoy.com/profile/?show=shaders');
+            await page.goto(url);
             await page.addScriptTag({ path: SANITIZE_PATH });
             await page.addScriptTag({ path: JSZIP_PATH });
             await page.addScriptTag({ path: PLUGIN_PATH });
@@ -405,6 +405,221 @@ test.describe('Priority 3: Profile Page Tests', () => {
             await expect(page.locator('body')).not.toHaveClass(/alternate-profile/);
             await expect(page.locator('#divShaders .bigPreview')).toHaveCount(0);
             await expect(page.locator('#userData .formButtonSmall.formButton-extension')).toHaveText('DOWNLOAD ALL SHADERS');
+            expect(pageErrors).toEqual([]);
+        });
+
+        test('non-shaders tab (?show=config) does not apply alternate-profile even when #divShaders is absent', async({ page }) => {
+            const pageErrors = [];
+            page.on('pageerror', err => pageErrors.push(err.message));
+
+            const configHtml = `<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head><title>Shadertoy Profile - Config</title></head>
+<body>
+    <div id="header">
+        <div id="headerBlock2">
+            <a href="/browse">Browse</a>
+        </div>
+    </div>
+    <div id="content">
+        <div class="divUser">
+            <div id="userData"><div>Config Settings</div></div>
+            <form id="userConfigForm"><input type="text" name="email" value="test@example.com" /></form>
+        </div>
+    </div>
+</body>
+</html>`;
+
+            await setupModernProfilePage(page, { alternateProfile: true }, {
+                url: 'https://www.shadertoy.com/profile/?show=config',
+                html: configHtml
+            });
+
+            await expect(page.locator('body')).not.toHaveClass(/alternate-profile/);
+            await expect(page.locator('.tiles-wrapper')).toHaveCount(0);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(0);
+            await expect(page.locator('#userData .formButtonSmall.formButton-extension')).toHaveCount(0);
+            expect(pageErrors).toEqual([]);
+        });
+
+        test('non-shaders tab (?show=config) does not apply alternate-profile even when #divShaders is present or hidden', async({ page }) => {
+            const pageErrors = [];
+            page.on('pageerror', err => pageErrors.push(err.message));
+
+            const hiddenShadersHtml = buildModernProfileHtml().replace(
+                '<div id="divShaders">',
+                '<div id="divShaders" style="display: none;">'
+            );
+
+            await setupModernProfilePage(page, { alternateProfile: true }, {
+                url: 'https://www.shadertoy.com/profile/?show=config',
+                html: hiddenShadersHtml
+            });
+
+            await expect(page.locator('body')).not.toHaveClass(/alternate-profile/);
+            await expect(page.locator('.tiles-wrapper')).toHaveCount(0);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(0);
+            await expect(page.locator('#userData .formButtonSmall.formButton-extension')).toHaveCount(0);
+            expect(pageErrors).toEqual([]);
+        });
+
+        test('other non-shaders tabs (?show=playlists) and /profile without #divShaders do not apply alternate-profile', async({ page }) => {
+            const pageErrors = [];
+            page.on('pageerror', err => pageErrors.push(err.message));
+
+            await setupModernProfilePage(page, { alternateProfile: true }, {
+                url: 'https://www.shadertoy.com/profile/?show=playlists',
+                html: buildModernProfileHtml()
+            });
+
+            await expect(page.locator('body')).not.toHaveClass(/alternate-profile/);
+            await expect(page.locator('.tiles-wrapper')).toHaveCount(0);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(0);
+
+            const noShadersHtml = `<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head><title>Shadertoy Profile</title></head>
+<body>
+    <div id="header">
+        <div id="headerBlock2">
+            <a href="/browse">Browse</a>
+        </div>
+    </div>
+    <div id="content">
+        <div class="divUser"><div id="userData"><div>Overview</div></div></div>
+    </div>
+</body>
+</html>`;
+
+            await setupModernProfilePage(page, { alternateProfile: true }, {
+                url: 'https://www.shadertoy.com/profile',
+                html: noShadersHtml
+            });
+
+            await expect(page.locator('body')).not.toHaveClass(/alternate-profile/);
+            await expect(page.locator('.tiles-wrapper')).toHaveCount(0);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(0);
+            expect(pageErrors).toEqual([]);
+        });
+
+        test('shaders tab with extra query params (?show=shaders&filter=blob) still activates TilesView', async({ page }) => {
+            const pageErrors = [];
+            page.on('pageerror', err => pageErrors.push(err.message));
+
+            await setupModernProfilePage(page, { alternateProfile: true }, {
+                url: 'https://www.shadertoy.com/profile/?show=shaders&filter=blob'
+            });
+
+            await expect(page.locator('body')).toHaveClass(/alternate-profile/);
+            await expect(page.locator('.tiles-wrapper .shader-tile')).toHaveCount(3);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(1);
+            expect(pageErrors).toEqual([]);
+        });
+
+        test('recognizes pre-filtered and dynamically hidden shader rows (style, hidden, CSS class)', async({ page }) => {
+            const pageErrors = [];
+            page.on('pageerror', err => pageErrors.push(err.message));
+
+            const filteredHtml = buildModernProfileHtml()
+                .replace('</head>', '<style>.is-filtered-out { display: none; }</style></head>')
+                .replace(
+                    '<div class="shadersGridRow">\n                            <div class="shadersGridCell tableCellThumb"><a class="regular shaderThumbLink" href="/view/aaa111">',
+                    '<div class="shadersGridRow" style="display: none;">\n                            <div class="shadersGridCell tableCellThumb"><a class="regular shaderThumbLink" href="/view/aaa111">'
+                )
+                .replace(
+                    '<div class="shadersGridRow">\n                            <div class="shadersGridCell tableCellThumb"><a class="regular shaderThumbLink" href="/view/ccc333">',
+                    '<div class="shadersGridRow" hidden>\n                            <div class="shadersGridCell tableCellThumb"><a class="regular shaderThumbLink" href="/view/ccc333">'
+                );
+
+            await setupModernProfilePage(page, { alternateProfile: true }, { html: filteredHtml });
+
+            // Only Blob Trap (public + api) is visible initially
+            await expect(page.locator('.tiles-wrapper .shader-tile')).toHaveCount(1);
+            await expect(page.locator('.tiles-wrapper .shader-name')).toHaveText(['Blob Trap']);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(1);
+            await expect(page.locator('.toyPlugHeader a')).toHaveText(['Original part', 'public + api']);
+
+            // Unhide first and third rows, hide second via CSS class
+            await page.evaluate(() => {
+                const rows = document.querySelectorAll('#divShaders .shadersGridBody .shadersGridRow');
+                rows[0].style.display = '';
+                rows[1].classList.add('is-filtered-out');
+                rows[2].hidden = false;
+            });
+
+            await expect(page.locator('.tiles-wrapper .shader-tile')).toHaveCount(2);
+            await expect(page.locator('.tiles-wrapper .shader-name')).toHaveText(['Morph Bl', 'Unlisted Study']);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(1);
+            await expect(page.locator('.toyPlugHeader a')).toHaveText(['Original part', 'private', 'unlisted']);
+
+            // Hide all rows -> clears tiles and leaves only Original part in header
+            await page.evaluate(() => {
+                const rows = document.querySelectorAll('#divShaders .shadersGridBody .shadersGridRow');
+                rows[0].style.display = 'none';
+                rows[2].hidden = true;
+            });
+
+            await expect(page.locator('.tiles-wrapper .shader-tile')).toHaveCount(0);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(1);
+            await expect(page.locator('.toyPlugHeader a')).toHaveText(['Original part']);
+
+            // Unhide all rows -> restores all 3 tiles and status links
+            await page.evaluate(() => {
+                const rows = document.querySelectorAll('#divShaders .shadersGridBody .shadersGridRow');
+                rows[0].style.display = '';
+                rows[1].classList.remove('is-filtered-out');
+                rows[2].hidden = false;
+            });
+
+            await expect(page.locator('.tiles-wrapper .shader-tile')).toHaveCount(3);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(1);
+            await expect(page.locator('.toyPlugHeader a')).toHaveText(['Original part', 'private', 'public + api', 'unlisted']);
+            expect(pageErrors).toEqual([]);
+        });
+
+        test('recognizes DOM removal and reordering of shader rows when filtering or sorting', async({ page }) => {
+            const pageErrors = [];
+            page.on('pageerror', err => pageErrors.push(err.message));
+
+            const fourRowsHtml = buildModernProfileHtml().replace(
+                '                    </div>\n                </div>\n            </div>',
+                `                        <div class="shadersGridRow">
+                            <div class="shadersGridCell tableCellThumb"><a class="regular shaderThumbLink" href="/view/ddd444"></a></div>
+                            <div class="shadersGridCell"></div>
+                            <div class="shadersGridCell tableCellName"><a class="regular" href="/view/ddd444">Zebra Tunnel</a></div>
+                            <div class="shadersGridCell">2025-12-01</div>
+                            <div class="shadersGridCell">2025-12-01</div>
+                            <div class="shadersGridCell"></div>
+                            <div class="shadersGridCell">5</div>
+                            <div class="shadersGridCell">2</div>
+                            <div class="shadersGridCell">0</div>
+                            <div class="shadersGridCell">private</div>
+                            <div class="shadersGridCell">CC-BY-NC-SA-4.0</div>
+                            <div class="shadersGridCell shadersGridCellAction"></div>
+                            <div class="shadersGridCell shadersGridCellAction"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>`
+            );
+
+            await setupModernProfilePage(page, { alternateProfile: true }, { html: fourRowsHtml });
+
+            await expect(page.locator('.tiles-wrapper ul.list.private .shader-name')).toHaveText(['Morph Bl', 'Zebra Tunnel']);
+
+            // Reorder rows (move Zebra Tunnel before Morph Bl) and remove Unlisted Study
+            await page.evaluate(() => {
+                const body = document.querySelector('#divShaders .shadersGridBody');
+                const rows = Array.from(body.querySelectorAll('.shadersGridRow'));
+                body.removeChild(rows[2]); // Remove Unlisted Study
+                body.insertBefore(rows[3], rows[0]); // Move Zebra Tunnel first
+            });
+
+            await expect(page.locator('.tiles-wrapper .shader-tile')).toHaveCount(3);
+            await expect(page.locator('.tiles-wrapper ul.list.private .shader-name')).toHaveText(['Zebra Tunnel', 'Morph Bl']);
+            await expect(page.locator('.tiles-wrapper ul.list.unlisted')).toHaveCount(0);
+            await expect(page.locator('.toyPlugHeader')).toHaveCount(1);
+            await expect(page.locator('.toyPlugHeader a')).toHaveText(['Original part', 'private', 'public + api']);
             expect(pageErrors).toEqual([]);
         });
     });
