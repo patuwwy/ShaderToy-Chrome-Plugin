@@ -4,149 +4,382 @@
 //
 
 (function shadertoyPluginParameters() {
-	function getParameters() {
-		// get id of common tab
-		const commonTabImg = document.querySelector("img[src='/img/common.png']");
-		if (!commonTabImg) return {};
-		const commonTabId = Number.parseInt(commonTabImg.parentNode.id[3]);
+    'use strict';
 
-		// get content of common tab
-		const pass = window.gShaderToy && window.gShaderToy.mPass && window.gShaderToy.mPass[commonTabId];
-		if (!pass) {
-			return {};
-		}
-		let content = '';
-		if (pass.mDocs && typeof pass.mDocs.getValue === 'function') {
-			content = pass.mDocs.getValue();
-		} else if (pass.mState && pass.mState.doc && typeof pass.mState.doc.toString === 'function') {
-			content = pass.mState.doc.toString();
-		} else {
-			return {};
-		}
+    let resolutionLockedByParams = false;
+    let evaluatedThisTick = false;
 
-		// get parameters from content
-		const match = content.match(
-			/\/\*[\s]*shadertoy-plugin parameters[\s\S]*?\*\//,
-		); // Match the parameters comment block
+    function getPassIdByType(type) {
+        const st = window.gShaderToy;
 
-		if (!match) return {};
+        if (st && typeof st.getNumPasses === 'function' && typeof st.getPassType === 'function') {
+            const numPasses = st.getNumPasses();
+            for (let i = 0; i < numPasses; i++) {
+                if (st.getPassType(i) === type) {
+                    return i;
+                }
+            }
+        }
 
-		const parametersString = match[0]
-			.replace(/\/\*\s*shadertoy-plugin parameters\s*/, "") // Remove the comment marker at start and "shadertoy-plugin parameters" line
-			.replace(/\*\//, "") // Remove the closing comment marker
-			.trim();
+        const passes = st && st.mEffect && st.mEffect.mPasses;
+        if (Array.isArray(passes)) {
+            for (let i = 0; i < passes.length; i++) {
+                const pass = passes[i];
+                const passType = pass && (typeof pass.GetType === 'function' ? pass.GetType() : pass.mType);
+                if (passType === type) {
+                    return i;
+                }
+            }
+        }
 
-		try {
-			return JSON.parse(parametersString); // Parse the parameters string as JSON
-		} catch (error) {
-			console.error("Error parsing shader parameters:", error);
-			console.error(parametersString);
-			return {};
-		}
-	}
+        const tabImg = document.querySelector(`img[src='/img/${type}.png']`);
+        if (tabImg && tabImg.parentNode && tabImg.parentNode.id) {
+            const parsedId = Number.parseInt(tabImg.parentNode.id.replace(/^tab/, ''), 10);
+            if (!Number.isNaN(parsedId)) {
+                return parsedId;
+            }
+        }
 
-	function evaluateParameters() {
-		const params = getParameters();
+        return -1;
+    }
 
-		if (params.textures) {
-			params.textures.forEach((texture, index) => {
-				window.gShaderToy.mEffect.NewTexture(0, index, {
-					mSrc: texture,
-					mType: "texture",
-					mID: 0,
-					mSampler: {
-						filter: "mipmap",
-						wrap: "repeat",
-						vflip: "true",
-						srgb: "false",
-						internal: "byte",
-					},
-				});
-			});
-		}
+    function getPassContent(st, passId) {
+        const pass = st && st.mPass && st.mPass[passId];
 
-		if (params.canvas) {
-			const canvas = document.getElementById('sViewport') ||
-				document.getElementById('demogl') ||
-				document.querySelector('.playerCanvas');
-			if (!canvas) {
-				return;
-			}
-			canvas.style.margin = "auto";
+        if (pass) {
+            if (pass.mDocs && typeof pass.mDocs.getValue === 'function') {
+                return pass.mDocs.getValue();
+            }
+            if (pass.mState && pass.mState.doc && typeof pass.mState.doc.toString === 'function') {
+                return pass.mState.doc.toString();
+            }
+            if (pass.mMonacoModel && typeof pass.mMonacoModel.getValue === 'function') {
+                return pass.mMonacoModel.getValue();
+            }
+        }
 
-			const xres = params.canvas.width;
-			const yres = params.canvas.height;
+        if (st && st.mEffect && typeof st.mEffect.GetCode === 'function') {
+            try {
+                const code = st.mEffect.GetCode(passId);
+                if (typeof code === 'string') {
+                    return code;
+                }
+            } catch (_ignore) {}
+        }
 
-			if (!Number.isInteger(xres) || !Number.isInteger(yres)) {
-				return;
-			}
+        return '';
+    }
 
-			const st = window.gShaderToy;
-			const mE = st && st.mEffect;
-			if (!mE || !mE.mCanvas) {
-				return;
-			}
+    function getParameters() {
+        const st = window.gShaderToy;
+        const commonTabId = getPassIdByType('common');
+        if (commonTabId === -1) {
+            return {};
+        }
 
-			mE.mCanvas.setAttribute('width', xres);
-			mE.mCanvas.setAttribute('height', yres);
+        const content = getPassContent(st, commonTabId);
+        if (!content) {
+            return {};
+        }
 
-			mE.mCanvas.width = xres;
-			mE.mCanvas.height = yres;
+        // get parameters from content
+        const match = content.match(
+            /\/\*[\s]*shadertoy-plugin parameters[\s\S]*?\*\//
+        ); // Match the parameters comment block
 
-			mE.mXres = xres;
-			mE.mYres = yres;
+        if (!match) {
+            return {};
+        }
 
-			if (typeof mE.ResizeBuffers === 'function') {
-				try {
-					mE.ResizeBuffers(xres, yres);
-				} catch (e) {
-					console.warn('[ShaderToy Plugin] mEffect.ResizeBuffers error:', e);
-				}
-			} else if (typeof mE.Resize === 'function') {
-				try {
-					mE.Resize(xres, yres);
-				} catch (e) {
-					console.warn('[ShaderToy Plugin] mEffect.Resize error:', e);
-				}
-			} else if (typeof mE.SetSize === 'function') {
-				try {
-					mE.SetSize(xres, yres);
-				} catch (e) {
-					console.warn('[ShaderToy Plugin] mEffect.SetSize error:', e);
-				}
-			} else if (typeof st.resize === 'function') {
-				try {
-					st.resize(xres, yres);
-				} catch (e) {
-					console.warn('[ShaderToy Plugin] gShaderToy.resize error:', e);
-				}
-			}
+        const parametersString = match[0]
+            .replace(/\/\*\s*shadertoy-plugin parameters\s*/, '') // Remove the comment marker at start and "shadertoy-plugin parameters" line
+            .replace(/\*\//, '') // Remove the closing comment marker
+            .trim();
 
-			if (typeof st.iSetResolution === 'function') {
-				st.iSetResolution(xres, yres);
-			}
+        try {
+            return JSON.parse(parametersString); // Parse the parameters string as JSON
+        } catch (error) {
+            console.error('Error parsing shader parameters:', error);
+            console.error(parametersString);
+            return {};
+        }
+    }
 
-			canvas.style.aspectRatio = `${xres}/${yres}`;
+    function normalizeTextureSrc(textureUrl) {
+        const trimmed = textureUrl.trim();
+        const origin = window.location && window.location.origin;
 
-			if (xres <= canvas.clientWidth) {
-				canvas.style.width = `${xres}px`;
-			} else {
-				canvas.style.width = "100%";
-			}
+        if (origin && origin !== 'null' && trimmed.startsWith(origin + '/media/')) {
+            return trimmed.slice(origin.length);
+        }
 
-			console.log(canvas.clientWidth, canvas.clientHeight);
-			window.dispatchEvent(new Event("resize"));
-		}
-	}
+        return trimmed;
+    }
 
-	// Evaluate parameters on load
-	setTimeout(evaluateParameters, 300);
+    function applyTextures(st, textures) {
+        if (!Array.isArray(textures) || !st || !st.mEffect) {
+            return;
+        }
 
-	// Refresh textures on compile
-	const compileButton = document.getElementById('sCompile') || document.getElementById('compileButton');
-	if (compileButton) {
-		compileButton.addEventListener('click', () => {
-			evaluateParameters();
-		});
-	}
+        const mEffect = st.mEffect;
+        const detectedImagePassId = getPassIdByType('image');
+        const targetPassId = detectedImagePassId !== -1 ? detectedImagePassId : 0;
+        let needsCompile = false;
+
+        textures.forEach((texture, index) => {
+            if (index < 0 || index >= 4 || typeof texture !== 'string' || !texture.trim()) {
+                return;
+            }
+
+            const textureConfig = {
+                mSrc: normalizeTextureSrc(texture),
+                mType: 'texture',
+                mID: 'ste' + String(index).padStart(3, '0'),
+                mSampler: {
+                    filter: 'mipmap',
+                    wrap: 'repeat',
+                    vflip: 'true',
+                    srgb: 'false',
+                    internal: 'byte',
+                    anisotropy: 1
+                }
+            };
+
+            let result = null;
+            if (typeof mEffect.NewTexture === 'function') {
+                result = mEffect.NewTexture(targetPassId, index, textureConfig);
+            }
+
+            if (!result || result.mFailed === true) {
+                const passObj = mEffect.mPasses && mEffect.mPasses[targetPassId];
+                if (passObj && typeof passObj.NewTexture === 'function') {
+                    const isPaused = typeof mEffect.IsPaused === 'function' ? mEffect.IsPaused() : false;
+                    const res = typeof mEffect.GetResolution === 'function'
+                        ? mEffect.GetResolution()
+                        : [mEffect.mXres || 0, mEffect.mYres || 0];
+                    result = passObj.NewTexture(
+                        index,
+                        textureConfig,
+                        mEffect.mBuffers || null,
+                        null,
+                        isPaused,
+                        res[0] || 0,
+                        res[1] || 0
+                    );
+                }
+            }
+
+            if (result && result.mNeedsShaderCompile) {
+                needsCompile = true;
+            }
+        });
+
+        if (needsCompile) {
+            if (typeof mEffect.CompileSome === 'function') {
+                try {
+                    mEffect.CompileSome([targetPassId], false);
+                } catch (_ignore) {}
+            } else if (typeof mEffect.Compile === 'function') {
+                try {
+                    mEffect.Compile(false);
+                } catch (_ignore) {}
+            }
+        }
+
+        if (typeof mEffect.RequestFrame === 'function') {
+            try {
+                mEffect.RequestFrame();
+            } catch (_ignore) {}
+        }
+    }
+
+    function applyCanvas(st, canvasParams) {
+        const mE = st && st.mEffect;
+
+        if (!canvasParams) {
+            if (resolutionLockedByParams && mE && typeof mE.LockResolution === 'function') {
+                try {
+                    mE.LockResolution(false);
+                } catch (_ignore) {}
+                resolutionLockedByParams = false;
+            }
+            return;
+        }
+
+        const canvas = document.getElementById('sViewport') ||
+            document.getElementById('demogl') ||
+            document.querySelector('.playerCanvas');
+        if (!canvas) {
+            return;
+        }
+
+        const xres = canvasParams.width;
+        const yres = canvasParams.height;
+
+        if (!Number.isInteger(xres) || !Number.isInteger(yres) || xres <= 0 || yres <= 0) {
+            return;
+        }
+
+        const targetCanvas = (mE && mE.mCanvas) || (st && st.mCanvas) || canvas;
+        if (!mE || !targetCanvas) {
+            return;
+        }
+
+        const containerWidth = (canvas.parentElement && canvas.parentElement.clientWidth) || canvas.clientWidth;
+
+        canvas.style.margin = 'auto';
+        canvas.style.aspectRatio = `${xres}/${yres}`;
+        canvas.style.height = 'auto';
+
+        if (containerWidth && xres <= containerWidth) {
+            canvas.style.width = `${xres}px`;
+        } else {
+            canvas.style.width = '100%';
+        }
+
+        if (typeof mE.LockResolution === 'function') {
+            try {
+                mE.LockResolution(true);
+                resolutionLockedByParams = true;
+            } catch (_ignore) {}
+        }
+
+        if (typeof mE.SetResolution === 'function') {
+            try {
+                mE.SetResolution(xres, yres);
+            } catch (e) {
+                console.warn('[ShaderToy Plugin] mEffect.SetResolution error:', e);
+            }
+        } else if (typeof mE.ResizeBuffers === 'function') {
+            try {
+                mE.ResizeBuffers(xres, yres);
+            } catch (e) {
+                console.warn('[ShaderToy Plugin] mEffect.ResizeBuffers error:', e);
+            }
+        } else if (typeof mE.Resize === 'function') {
+            try {
+                mE.Resize(xres, yres);
+            } catch (e) {
+                console.warn('[ShaderToy Plugin] mEffect.Resize error:', e);
+            }
+        } else if (typeof mE.SetSize === 'function') {
+            try {
+                mE.SetSize(xres, yres);
+            } catch (e) {
+                console.warn('[ShaderToy Plugin] mEffect.SetSize error:', e);
+            }
+        } else if (typeof st.resize === 'function') {
+            try {
+                st.resize(xres, yres);
+            } catch (e) {
+                console.warn('[ShaderToy Plugin] gShaderToy.resize error:', e);
+            }
+        }
+
+        try {
+            targetCanvas.setAttribute('width', xres);
+            targetCanvas.setAttribute('height', yres);
+            targetCanvas.width = xres;
+            targetCanvas.height = yres;
+            mE.mXres = xres;
+            mE.mYres = yres;
+        } catch (_ignore) {}
+
+        if (typeof st.iSetResolution === 'function') {
+            try {
+                st.iSetResolution(xres, yres);
+            } catch (_ignore) {}
+        }
+
+        if (typeof mE.RequestFrame === 'function') {
+            try {
+                mE.RequestFrame();
+            } catch (_ignore) {}
+        }
+    }
+
+    function evaluateParameters() {
+        const st = window.gShaderToy;
+        if (!st || !st.mEffect) {
+            return;
+        }
+
+        const params = getParameters();
+
+        if (params.textures) {
+            applyTextures(st, params.textures);
+        }
+
+        applyCanvas(st, params.canvas);
+    }
+
+    function scheduleEvaluate() {
+        if (evaluatedThisTick) {
+            return;
+        }
+        evaluatedThisTick = true;
+        setTimeout(() => {
+            evaluatedThisTick = false;
+        }, 0);
+        evaluateParameters();
+    }
+
+    function isShaderToyReady() {
+        const st = window.gShaderToy;
+        if (!st || !st.mEffect) {
+            return false;
+        }
+        if (st.mEffectReady === false) {
+            return false;
+        }
+        if (typeof st.mState === 'number' && st.mState !== 1) {
+            return false;
+        }
+        const hasPassDocs = Array.isArray(st.mPass) && st.mPass.length > 0;
+        const hasEffectPasses = Array.isArray(st.mEffect.mPasses) && st.mEffect.mPasses.length > 0;
+        return hasPassDocs || hasEffectPasses;
+    }
+
+    function bindSetShaderFromEditor(st) {
+        if (!st || typeof st.SetShaderFromEditor !== 'function' || st.SetShaderFromEditor.__steParamsWrapped) {
+            return;
+        }
+
+        const origSetShaderFromEditor = st.SetShaderFromEditor;
+        const wrapped = function() {
+            const result = origSetShaderFromEditor.apply(this, arguments);
+            scheduleEvaluate();
+            return result;
+        };
+        wrapped.__steParamsWrapped = true;
+        st.SetShaderFromEditor = wrapped;
+    }
+
+    let readyAttempts = 0;
+    const maxReadyAttempts = 50;
+
+    function waitForReadyAndEvaluate() {
+        if (isShaderToyReady()) {
+            bindSetShaderFromEditor(window.gShaderToy);
+            scheduleEvaluate();
+            return;
+        }
+
+        if (readyAttempts < maxReadyAttempts) {
+            readyAttempts += 1;
+            setTimeout(waitForReadyAndEvaluate, 150);
+        }
+    }
+
+    // Evaluate parameters once Shadertoy finishes loading
+    setTimeout(waitForReadyAndEvaluate, 150);
+
+    // Refresh parameters on compile button click
+    const compileButton = document.getElementById('sCompile') || document.getElementById('compileButton');
+    if (compileButton) {
+        compileButton.addEventListener('click', () => {
+            bindSetShaderFromEditor(window.gShaderToy);
+            scheduleEvaluate();
+        });
+    }
 })();

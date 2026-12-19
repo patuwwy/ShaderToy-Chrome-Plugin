@@ -1,5 +1,11 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.11 (19-12-2026)
+    - Fix Custom Parameters (`shadertoy-plugin-parameters.js`) on modern Shadertoy.com:
+        - Normalize same-origin `/media/...` URLs with 6-character `mID` for `mEffect.NewTexture` and fall back to `mEffect.mPasses[passId].NewTexture` for external CORS and Base64 `data:` texture URIs blocked by Shadertoy's `isAllowedNewTextureInput` check, triggering pass recompilation and redraw when needed.
+        - Support closure-based `mEffect` without `mEffect.mCanvas` or `ResizeBuffers` for custom `canvas` resolution via `mEffect.LockResolution(true)` and `mEffect.SetResolution(w, h)` without dispatching `window` `resize`.
+        - Wait for async Shadertoy readiness (`mState === 1`, `mEffectReady !== false`) on load and re-evaluate parameters on `Alt+Enter` (`SetShaderFromEditor`).
+
 - 0.16.10 (14-12-2026)
     - Scope profile page enhancements (`TilesView`, `SortableShaderList`, `ShaderDownload`) strictly to the shaders tab (`/profile/?show=shaders`) so other profile tabs like `/profile/?show=config` are no longer overridden.
     - Sync alternate profile tiles view (`TilesView`) with filtered, hidden, removed, or reordered shader rows on `/profile/?show=shaders`.
