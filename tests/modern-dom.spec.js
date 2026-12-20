@@ -225,7 +225,11 @@ function buildModernShadertoyHtml(options) {
             ShaderToy.prototype.ChangePass = function(id) {
                 this.mActiveDoc = id;
             };
-            ShaderToy.prototype.SetShaderFromEditor = function() {};
+            ShaderToy.prototype.SetShaderFromEditor = function(_force, _fromScript, callback) {
+                if (typeof callback === 'function') {
+                    callback(true);
+                }
+            };
             ShaderToy.prototype.initCaptureUI = function() {};
 
             if (typeof window.initWatchCapture === 'function') {
@@ -496,5 +500,30 @@ test.describe('Modern Shadertoy DOM Refactor Compatibility Tests', () => {
         expect(result.id).toBe('-1');
         expect(result.published).toBe('0');
         expect(result.saveClicked).toBe(true);
+
+        // Initialize Monaco alongside parameters add-on and confirm SetShaderFromEditor forwards the 3rd callback
+        await page.evaluate(() => {
+            window.postMessage({
+                type: 'MonacoAssetsData',
+                cfg: {
+                    monacoLoader: 'data:text/javascript,',
+                    monacoEditor: 'data:text/javascript,',
+                    monacoEditorVSPath: ''
+                }
+            }, '*');
+        });
+        await expect(page.locator('.blockEditor > div > #editorManager')).toBeAttached();
+
+        const callbackResult = await page.evaluate(() => {
+            var fired = false;
+            var okVal = null;
+            window.gShaderToy.SetShaderFromEditor(true, false, function(ok) {
+                fired = true;
+                okVal = ok;
+            });
+            return { fired: fired, okVal: okVal };
+        });
+
+        expect(callbackResult).toEqual({ fired: true, okVal: true });
     });
 });

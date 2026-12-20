@@ -2359,7 +2359,7 @@
             var defaultHandler = window.ShaderToy.prototype.SetErrors;
 
             window.ShaderToy.prototype.SetErrors = function(isError, errorStr, fromScript) {
-                defaultHandler.call(this, isError, errorStr, fromScript);
+                var o_result = defaultHandler.apply(this, arguments);
 
                 var o_target_editor = editor || self.o_editor_monaco;
                 if (isError) {
@@ -2369,6 +2369,8 @@
                     window.monaco.editor.setModelMarkers(o_target_editor.getModel(), 'owner', []);
                     window.monaco.editor.setModelMarkers(o_target_editor.getModel(), 'shadertoy', []);
                 }
+
+                return o_result;
             };
         },
 
@@ -4088,23 +4090,40 @@
 
             if (window.ShaderToy && window.ShaderToy.prototype && typeof window.ShaderToy.prototype.SetShaderFromEditor === 'function') {
                 var f_SetShaderFromEditor_old = window.ShaderToy.prototype.SetShaderFromEditor;
-                window.ShaderToy.prototype.SetShaderFromEditor = function(b_force_compile, b_from_script) {
+                window.ShaderToy.prototype.SetShaderFromEditor = function(b_force_compile) {
+                    var a_args = Array.prototype.slice.call(arguments);
                     var b_force = b_force_compile;
                     if (self.inlineWidgets && typeof self.inlineWidgets.isLiveEditActive === 'function' && self.inlineWidgets.isLiveEditActive()) {
                         self.inlineWidgets.cancelLiveEdit();
                         b_force = true;
                     }
-                    return f_SetShaderFromEditor_old.call(this, b_force, b_from_script);
+                    if (a_args.length > 0 || b_force) {
+                        a_args[0] = b_force;
+                    }
+                    return f_SetShaderFromEditor_old.apply(this, a_args);
+                };
+            }
+
+            if (window.ShaderToy && window.ShaderToy.prototype && typeof window.ShaderToy.prototype.Save === 'function') {
+                var f_Save_old = window.ShaderToy.prototype.Save;
+                window.ShaderToy.prototype.Save = function() {
+                    if (self.isMonacoSelected()) {
+                        if (self.inlineWidgets && typeof self.inlineWidgets.endLiveEdit === 'function') {
+                            self.inlineWidgets.endLiveEdit();
+                        }
+                        self.forceSyncMonacoToActiveDoc();
+                    }
+                    return f_Save_old.apply(this, arguments);
                 };
             }
 
             if (window.ShaderToy && window.ShaderToy.prototype && typeof window.ShaderToy.prototype.KillPass === 'function') {
                 var f_KillPass_old = window.ShaderToy.prototype.KillPass;
-                window.ShaderToy.prototype.KillPass = function(n_id) {
+                window.ShaderToy.prototype.KillPass = function() {
                     if (self.inlineWidgets && typeof self.inlineWidgets.isLiveEditActive === 'function' && self.inlineWidgets.isLiveEditActive()) {
                         self.inlineWidgets.cancelLiveEdit();
                     }
-                    return f_KillPass_old.call(this, n_id);
+                    return f_KillPass_old.apply(this, arguments);
                 };
             }
 
@@ -4126,7 +4145,7 @@
                         self.forceSyncMonacoToActiveDoc();
                     }
 
-                    f_ChangePass_old.call(this, n_id);
+                    var o_result = f_ChangePass_old.apply(this, arguments);
 
                     if (b_monaco_active) {
                         if (self.o_editor_monaco) {
@@ -4146,6 +4165,8 @@
                         self.syncPassDocToMonacoModel(n_prev_active_doc);
                         self.syncPassDocToMonacoModel(n_id);
                     }
+
+                    return o_result;
                 };
             }
 

@@ -53,12 +53,32 @@
                     }
                 });
             };
-            ShaderToy.prototype.SetShaderFromEditor = function(forceRecompile, fromScript) {
+            ShaderToy.prototype.SetShaderFromEditor = function(forceRecompile, fromScript, callback) {
                 this._compileCalls.push({
                     forceRecompile: Boolean(forceRecompile),
                     fromScript: Boolean(fromScript),
-                    activeDoc: this.mActiveDoc
+                    activeDoc: this.mActiveDoc,
+                    hasCallback: typeof callback === 'function'
                 });
+                if (typeof callback === 'function') {
+                    callback(true);
+                }
+            };
+            ShaderToy.prototype.Save = function() {
+                var passes = [];
+                for (var i = 0; i < this.mPass.length; i++) {
+                    var pass = this.mPass[i];
+                    var code = pass.mSource || '';
+                    if (this.mNeedsSave) {
+                        if (pass.mState && pass.mState.doc && typeof pass.mState.doc.toString === 'function') {
+                            code = pass.mState.doc.toString();
+                        } else if (pass.mDocs && typeof pass.mDocs.getValue === 'function') {
+                            code = pass.mDocs.getValue();
+                        }
+                    }
+                    passes.push({ code: code });
+                }
+                return { renderpass: passes, info: this.mInfo };
             };
             ShaderToy.prototype.KillPass = function(id) {
                 this._killPassCalls.push(id);

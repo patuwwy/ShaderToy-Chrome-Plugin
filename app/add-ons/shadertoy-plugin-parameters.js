@@ -341,18 +341,31 @@
     }
 
     function bindSetShaderFromEditor(st) {
-        if (!st || typeof st.SetShaderFromEditor !== 'function' || st.SetShaderFromEditor.__steParamsWrapped) {
+        if (!st) {
             return;
         }
 
-        const origSetShaderFromEditor = st.SetShaderFromEditor;
+        const target = (
+            !Object.prototype.hasOwnProperty.call(st, 'SetShaderFromEditor') &&
+            window.ShaderToy &&
+            window.ShaderToy.prototype &&
+            typeof window.ShaderToy.prototype.SetShaderFromEditor === 'function'
+        )
+            ? window.ShaderToy.prototype
+            : st;
+
+        if (typeof target.SetShaderFromEditor !== 'function' || target.SetShaderFromEditor.__steParamsWrapped) {
+            return;
+        }
+
+        const origSetShaderFromEditor = target.SetShaderFromEditor;
         const wrapped = function() {
             const result = origSetShaderFromEditor.apply(this, arguments);
             scheduleEvaluate();
             return result;
         };
         wrapped.__steParamsWrapped = true;
-        st.SetShaderFromEditor = wrapped;
+        target.SetShaderFromEditor = wrapped;
     }
 
     let readyAttempts = 0;

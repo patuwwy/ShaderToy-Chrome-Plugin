@@ -1,5 +1,8 @@
 ## ShaderToy extension changelog (major changes only):
 
+- 0.16.12 (20-12-2026)
+    - Fix new shader submission (`/new`) and shader saving (`/view/*`) hanging when Monaco is loaded: forward all arguments (including the 3rd completion callback) in `ShaderToy.prototype.SetShaderFromEditor` (plus `KillPass`, `ChangePass`, and `SetErrors`), sync Monaco edits and end active inline widget live edits in `ShaderToy.prototype.Save`, and wrap `ShaderToy.prototype.SetShaderFromEditor` in `shadertoy-plugin-parameters.js` when not an own property.
+
 - 0.16.11 (19-12-2026)
     - Fix Custom Parameters (`shadertoy-plugin-parameters.js`) on modern Shadertoy.com:
         - Normalize same-origin `/media/...` URLs with 6-character `mID` for `mEffect.NewTexture` and fall back to `mEffect.mPasses[passId].NewTexture` for external CORS and Base64 `data:` texture URIs blocked by Shadertoy's `isAllowedNewTextureInput` check, triggering pass recompilation and redraw when needed.

@@ -387,4 +387,89 @@ test.describe('Monaco Inline Widgets Tests', () => {
         expect(afterInvalidate.endCalls).toHaveLength(3);
         await expect(page.locator('.ste-inline-slider')).toHaveCount(0);
     });
+
+    test('forwards SetShaderFromEditor callback and syncs Monaco edits on Save (submit flow)', async({ page }) => {
+        await page.locator('#editorManager .tab.monaco').click();
+        await expect(page.locator('.ste-inline-slider')).toHaveCount(2);
+
+        // 1. Edit code in Monaco and simulate openSubmitShaderForm(false): Save() then SetShaderFromEditor(true, false, cb)
+        const submitAfterEdit = await page.evaluate(() => {
+            var st = window.gShaderToy;
+            var model = window.ToyPlug.monaco.o_editor_monaco.getModel();
+            var updatedCode = model.getValue().replace('0.5', '0.77');
+            model.setValue(updatedCode);
+
+            st.mSaveInFlight = true;
+            var saved = st.Save();
+            var callbackFired = false;
+            var callbackArg = null;
+
+            st.SetShaderFromEditor(true, false, function(ok) {
+                callbackFired = true;
+                callbackArg = ok;
+                st.mSaveInFlight = false;
+            });
+
+            return {
+                savedCode: saved.renderpass[0].code,
+                callbackFired: callbackFired,
+                callbackArg: callbackArg,
+                mSaveInFlight: st.mSaveInFlight,
+                lastCompileCall: st._compileCalls[st._compileCalls.length - 1]
+            };
+        });
+
+        expect(submitAfterEdit.savedCode).toContain('0.77');
+        expect(submitAfterEdit.callbackFired).toBe(true);
+        expect(submitAfterEdit.callbackArg).toBe(true);
+        expect(submitAfterEdit.mSaveInFlight).toBe(false);
+        expect(submitAfterEdit.lastCompileCall).toMatchObject({
+            forceRecompile: true,
+            fromScript: false,
+            hasCallback: true
+        });
+
+        // 2. Activate inline slider live edit, then submit: Save ends live edit & syncs, SetShaderFromEditor forwards callback
+        await page.locator('.ste-inline-slider').nth(1).evaluate(el => {
+            el.value = '0.88';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        expect(await page.evaluate(() => window.ToyPlug.monaco.inlineWidgets.isLiveEditActive())).toBe(true);
+
+        const submitDuringLiveEdit = await page.evaluate(() => {
+            var st = window.gShaderToy;
+            st.mSaveInFlight = true;
+            var saved = st.Save();
+            var liveAfterSave = window.ToyPlug.monaco.inlineWidgets.isLiveEditActive();
+            var callbackFired = false;
+            var callbackArg = null;
+
+            st.SetShaderFromEditor(true, false, function(ok) {
+                callbackFired = true;
+                callbackArg = ok;
+                st.mSaveInFlight = false;
+            });
+
+            return {
+                savedCode: saved.renderpass[0].code,
+                liveAfterSave: liveAfterSave,
+                callbackFired: callbackFired,
+                callbackArg: callbackArg,
+                mSaveInFlight: st.mSaveInFlight,
+                lastCompileCall: st._compileCalls[st._compileCalls.length - 1]
+            };
+        });
+
+        expect(submitDuringLiveEdit.liveAfterSave).toBe(false);
+        expect(submitDuringLiveEdit.savedCode).toContain('0.88');
+        expect(submitDuringLiveEdit.callbackFired).toBe(true);
+        expect(submitDuringLiveEdit.callbackArg).toBe(true);
+        expect(submitDuringLiveEdit.mSaveInFlight).toBe(false);
+        expect(submitDuringLiveEdit.lastCompileCall).toMatchObject({
+            forceRecompile: true,
+            fromScript: false,
+            hasCallback: true
+        });
+    });
 });
